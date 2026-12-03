@@ -105,24 +105,43 @@ h1 {
   line-height: 1.6;
 }
 
-#replay-button {
+.training-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.training-action-button {
   min-height: 44px;
   margin-top: 2px;
   padding: 10px 18px;
-  border: 0;
   border-radius: 8px;
-  background: #70e1c0;
-  color: #10232c;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
-#replay-button:hover {
+#continue-button {
+  border: 0;
+  background: #70e1c0;
+  color: #10232c;
+}
+
+#replay-button {
+  border: 1px solid rgb(255 255 255 / 28%);
+  background: transparent;
+  color: #f4f7fb;
+}
+
+.training-action-button[hidden] {
+  display: none;
+}
+
+#continue-button:hover {
   background: #8bedcf;
 }
 
-#replay-button:focus-visible {
+.training-action-button:focus-visible {
   outline: 3px solid #f4f7fb;
   outline-offset: 3px;
 }
@@ -189,7 +208,12 @@ h1 {
     padding: 14px;
   }
 
-  #replay-button {
+  .training-end-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .training-action-button {
     width: 100%;
   }
 

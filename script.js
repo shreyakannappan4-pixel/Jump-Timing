@@ -17,9 +17,10 @@ if (!gameStatus) {
 }
 
 const tutorialMessage = document.querySelector("#tutorial-message");
+const tutorialLabel = document.querySelector("#tutorial-label");
 
-if (!tutorialMessage) {
-  throw new Error("The tutorial message element could not be found.");
+if (!tutorialMessage || !tutorialLabel) {
+  throw new Error("The tutorial content could not be found.");
 }
 
 const tutorialPanel = document.querySelector("#tutorial-panel");
@@ -27,13 +28,15 @@ const trainingEndPanel = document.querySelector("#training-end-panel");
 const trainingEndTitle = document.querySelector("#training-end-title");
 const trainingEndSummary = document.querySelector("#training-end-summary");
 const replayButton = document.querySelector("#replay-button");
+const continueButton = document.querySelector("#continue-button");
 
 if (
   !tutorialPanel ||
   !trainingEndPanel ||
   !trainingEndTitle ||
   !trainingEndSummary ||
-  !replayButton
+  !replayButton ||
+  !continueButton
 ) {
   throw new Error("The training completion controls could not be found.");
 }
@@ -42,6 +45,8 @@ const INITIAL_TUTORIAL_MESSAGE =
   "Move lanes with Left/Right arrows or A/D. Jump with Space or Up arrow. Your first gap is coming.";
 const TRAINING_SUMMARY =
   "Move lanes with Left/Right or A/D. Jump with Space or Up just before a gap reaches you. A successful jump earns +100 points.";
+const LEVEL2_INTRO_MESSAGE =
+  "Level 2 - Challenge: Welcome! Use Left/Right or A/D to move lanes, and Space or Up Arrow to jump just before a gap reaches you. Gap speed and spacing are unchanged.";
 
 const gameState = {
   level: 1,
@@ -175,7 +180,7 @@ function createGap(lane) {
 function spawnGap() {
   const lane = GAP_LANE_ORDER[gameState.gapSpawnCount % GAP_LANE_ORDER.length];
   const gap = createGap(lane);
-  gap.isTutorialGap = gameState.gapSpawnCount === 0;
+  gap.isTutorialGap = gameState.level === 1 && gameState.gapSpawnCount === 0;
   gameState.gapSpawnCount += 1;
   gameState.gaps.push(gap);
 }
@@ -231,6 +236,7 @@ function getGapCenterDepth(gap) {
 
 function updateFirstGapTutorial(gap, centerDepth, playerDepth) {
   if (
+    gameState.level !== 1 ||
     !gap.isTutorialGap ||
     gameState.tutorial.firstGapPrompted ||
     gameState.tutorial.firstGapResolved
@@ -276,7 +282,11 @@ function resolveGapCrossing(gap, playerDepth) {
 }
 
 function completeFirstGapTutorial(gap, outcome) {
-  if (!gap.isTutorialGap || gameState.tutorial.firstGapResolved) {
+  if (
+    gameState.level !== 1 ||
+    !gap.isTutorialGap ||
+    gameState.tutorial.firstGapResolved
+  ) {
     return;
   }
 
@@ -296,7 +306,9 @@ function completeFirstGapTutorial(gap, outcome) {
   }
 
   gameState.isTrainingComplete = gameState.tutorial.completed;
-  showTrainingEndPanel(gameState.tutorial.completed);
+  if (gameState.tutorial.completed) {
+    showTrainingEndPanel(true);
+  }
 }
 
 function showTrainingEndPanel(completed) {
@@ -305,7 +317,8 @@ function showTrainingEndPanel(completed) {
   trainingEndTitle.textContent = completed ? "Training complete!" : "Run over";
   trainingEndSummary.textContent = completed
     ? TRAINING_SUMMARY
-    : "The first gap caught you. Change lanes to avoid a gap, or jump just before it reaches you. Replay to try again.";
+    : "The gap caught you. Change lanes to avoid it, or jump just before it reaches you. Replay Level 1 to try again.";
+  continueButton.hidden = !completed || gameState.level !== 1;
   replayButton.focus();
 }
 
@@ -361,12 +374,25 @@ function failGame() {
   gameState.scorePopups = [];
   gameStatus.textContent =
     "Game over: you fell into a track gap. Use Replay Level 1 to try again.";
+  showTrainingEndPanel(false);
 }
 
 function replayGame() {
+  startLevel(1, "training", INITIAL_TUTORIAL_MESSAGE);
+}
+
+function continueToLevel2() {
+  if (gameState.level !== 1 || !gameState.tutorial.completed) {
+    return;
+  }
+
+  startLevel(2, "challenge", LEVEL2_INTRO_MESSAGE);
+}
+
+function startLevel(level, levelMode, introMessage) {
   Object.assign(gameState, {
-    level: 1,
-    levelMode: "training",
+    level,
+    levelMode,
     roadOffset: 0,
     gaps: [],
     scorePopups: [],
@@ -379,7 +405,7 @@ function replayGame() {
     score: 0,
   });
   Object.assign(gameState.tutorial, {
-    step: "controls",
+    step: level === 1 ? "controls" : "level-intro",
     controlsUsed: false,
     firstGapPrompted: false,
     firstGapResolved: false,
@@ -400,9 +426,15 @@ function replayGame() {
   resizePlayer(viewHeight);
   previousFrameTime = 0;
   gameStatus.textContent = "";
-  tutorialMessage.textContent = INITIAL_TUTORIAL_MESSAGE;
+  tutorialMessage.textContent = introMessage;
+  tutorialLabel.textContent = level === 1 ? "Training tip" : "Level 2 challenge";
+  tutorialPanel.setAttribute(
+    "aria-label",
+    level === 1 ? "Level 1 training tutorial" : "Level 2 challenge introduction",
+  );
   trainingEndPanel.hidden = true;
   tutorialPanel.hidden = false;
+  continueButton.hidden = true;
   spawnGap();
   canvas.focus();
 }
@@ -494,7 +526,8 @@ function requestJump() {
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
   const isReplayButtonActivation =
-    event.target === replayButton && (key === " " || key === "enter");
+    (event.target === replayButton || event.target === continueButton) &&
+    (key === " " || key === "enter");
   const isJumpKey = key === " " || key === "arrowup";
   const isLaneKey = key === "arrowleft" || key === "arrowright" || key === "a" || key === "d";
 
@@ -1020,4 +1053,5 @@ spawnGap();
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", handleKeyDown);
 replayButton.addEventListener("click", replayGame);
+continueButton.addEventListener("click", continueToLevel2);
 window.requestAnimationFrame(gameLoop);

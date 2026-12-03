@@ -36,7 +36,7 @@
           class="tutorial-panel"
           aria-label="Level 1 training tutorial"
         >
-          <p class="tutorial-label">Training tip</p>
+          <p id="tutorial-label" class="tutorial-label">Training tip</p>
           <p id="tutorial-message" aria-live="polite" aria-atomic="true">
             Move lanes with Left/Right arrows or A/D. Jump with Space or Up
             arrow. Your first gap is coming.
@@ -51,7 +51,14 @@
         >
           <h2 id="training-end-title">Training complete!</h2>
           <p id="training-end-summary"></p>
-          <button id="replay-button" type="button">Replay Level 1</button>
+          <div class="training-end-actions">
+            <button id="continue-button" class="training-action-button" type="button" hidden>
+              Continue to Level 2
+            </button>
+            <button id="replay-button" class="training-action-button" type="button">
+              Replay Level 1
+            </button>
+          </div>
         </section>
       </section>
 
