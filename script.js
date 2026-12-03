@@ -66,6 +66,7 @@ const gameState = {
   gapSpawnCount: 0,
   blockerSpawnTimer: 0,
   blockerSpawnCount: 0,
+  level2TimeRemaining: 0,
   isGameOver: false,
   gameOverReason: "",
   isTrainingComplete: false,
@@ -88,6 +89,7 @@ const GAME_CONFIG = {
 };
 
 const LEVEL2_CONFIG = {
+  countdownSeconds: 30,
   gapSpeedPerSecond: 0.15,
   gapSpawnIntervalSeconds: 7,
   blockerSpeedPerSecond: 0.16,
@@ -182,8 +184,20 @@ function update(deltaTime) {
       updateScorePopups(deltaTime);
       gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
       updateScore();
+      updateLevelTimer(deltaTime);
     }
   }
+}
+
+function updateLevelTimer(deltaTime) {
+  if (gameState.level !== 2 || gameState.isGameOver) {
+    return;
+  }
+
+  gameState.level2TimeRemaining = Math.max(
+    0,
+    gameState.level2TimeRemaining - deltaTime,
+  );
 }
 
 function updateScore() {
@@ -541,6 +555,7 @@ function startLevel(level, levelMode, introMessage) {
     gapSpawnCount: 0,
     blockerSpawnTimer: 0,
     blockerSpawnCount: 0,
+    level2TimeRemaining: level === 2 ? LEVEL2_CONFIG.countdownSeconds : 0,
     isGameOver: false,
     gameOverReason: "",
     isTrainingComplete: false,
@@ -1149,15 +1164,17 @@ function drawHud() {
   const cardWidth = Math.min(210, (viewWidth - margin * 2 - cardGap) / 2);
   const cardHeight = 72;
   const cardY = 12;
+  const isLevel2 = gameState.level === 2;
+  const distanceText = `${Math.floor(gameState.distanceMeters).toString().padStart(3, "0")} m`;
 
   drawHudCard(
     margin,
     cardY,
     cardWidth,
     cardHeight,
-    "DISTANCE",
-    `${Math.floor(gameState.distanceMeters).toString().padStart(3, "0")} m`,
-    "SURVIVED",
+    isLevel2 ? "TIME LEFT" : "DISTANCE",
+    isLevel2 ? formatCountdown(gameState.level2TimeRemaining) : distanceText,
+    isLevel2 ? `DISTANCE ${distanceText}` : "SURVIVED",
   );
   drawHudCard(
     viewWidth - margin - cardWidth,
@@ -1169,6 +1186,13 @@ function drawHud() {
     `GAP BONUS +${gameState.jumpBonus}`,
   );
   drawLevelIndicator();
+}
+
+function formatCountdown(secondsRemaining) {
+  const totalSeconds = Math.ceil(secondsRemaining);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 }
 
 function drawLevelIndicator() {
