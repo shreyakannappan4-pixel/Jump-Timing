@@ -16,6 +16,7 @@ const gameState = {
 
 const player = {
   position: { x: 0, y: 0 },
+  targetPosition: { x: 0, y: 0 },
   dimensions: { width: 0, height: 0 },
   lane: 1,
   movementState: "running",
@@ -24,6 +25,11 @@ const player = {
 let viewWidth = 0;
 let viewHeight = 0;
 let previousFrameTime = 0;
+
+function getLaneCenterX(lane, depth) {
+  const roadHalfWidth = viewWidth * (0.12 + depth * 0.35);
+  return viewWidth / 2 + (lane - 1) * (roadHalfWidth * 2 / 3);
+}
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -48,12 +54,55 @@ function resizePlayer() {
 
   const horizon = viewHeight * 0.55;
   const depth = (player.position.y - horizon) / (viewHeight - horizon);
-  const roadHalfWidth = viewWidth * (0.12 + depth * 0.35);
-  player.position.x = viewWidth / 2 + (player.lane - 1) * (roadHalfWidth * 2 / 3);
+  player.targetPosition.x = getLaneCenterX(player.lane, depth);
+  player.position.x = player.targetPosition.x;
+  player.movementState = "running";
 }
 
 function update(deltaTime) {
   gameState.roadOffset = (gameState.roadOffset + deltaTime * 90) % 30;
+
+  const distanceToTarget = player.targetPosition.x - player.position.x;
+  if (Math.abs(distanceToTarget) < 0.5) {
+    player.position.x = player.targetPosition.x;
+    player.movementState = "running";
+  } else {
+    player.position.x += distanceToTarget * (1 - Math.exp(-14 * deltaTime));
+    player.movementState = "changing-lanes";
+  }
+}
+
+function movePlayer(direction) {
+  const nextLane = Math.max(0, Math.min(2, player.lane + direction));
+  if (nextLane === player.lane) {
+    return;
+  }
+
+  player.lane = nextLane;
+  const horizon = viewHeight * 0.55;
+  const depth = (player.position.y - horizon) / (viewHeight - horizon);
+  player.targetPosition.x = getLaneCenterX(player.lane, depth);
+  player.movementState = "changing-lanes";
+}
+
+function handleKeyDown(event) {
+  if (event.repeat) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  let direction = 0;
+
+  if (key === "arrowleft" || key === "a") {
+    direction = -1;
+  } else if (key === "arrowright" || key === "d") {
+    direction = 1;
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  movePlayer(direction);
 }
 
 function drawSkyAndGround(horizon) {
@@ -284,4 +333,5 @@ function gameLoop(frameTime) {
 
 resizeCanvas();
 window.addEventListener("resize", resizeCanvas);
+window.addEventListener("keydown", handleKeyDown);
 window.requestAnimationFrame(gameLoop);
