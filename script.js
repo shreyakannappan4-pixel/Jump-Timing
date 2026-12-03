@@ -60,9 +60,12 @@ const gameState = {
   },
   roadOffset: 0,
   gaps: [],
+  blockers: [],
   scorePopups: [],
   gapSpawnTimer: 0,
   gapSpawnCount: 0,
+  blockerSpawnTimer: 0,
+  blockerSpawnCount: 0,
   isGameOver: false,
   isTrainingComplete: false,
   distanceMeters: 0,
@@ -78,12 +81,16 @@ const GAME_CONFIG = {
   firstGapPromptLeadSeconds: 1.5,
   gapRemovalDepth: 1.08,
   gapLength: 0.065,
+  blockerSpeedPerSecond: 0.14,
+  blockerSpawnIntervalSeconds: 4.25,
+  blockerPassClearanceDepth: 0.16,
   distanceMetersPerSecond: 15,
   successfulGapJumpBonus: 100,
   scorePopupSeconds: 0.9,
 };
 
 const GAP_LANE_ORDER = [1, 0, 2];
+const BLOCKER_LANE_ORDER = [0, 2, 1];
 
 const player = {
   position: { x: 0, y: 0 },
@@ -125,6 +132,9 @@ function resizeCanvas() {
   canvas.height = Math.round(viewHeight * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   resizePlayer(previousViewHeight);
+  for (const blocker of gameState.blockers) {
+    updateBlockerProjection(blocker);
+  }
 }
 
 function resizePlayer(previousViewHeight) {
@@ -156,6 +166,10 @@ function update(deltaTime) {
   updateGaps(deltaTime);
 
   if (!gameState.isGameOver && !gameState.isTrainingComplete) {
+    if (gameState.level === 2) {
+      updateBlockers(deltaTime);
+    }
+
     updateScorePopups(deltaTime);
     gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
     updateScore();
@@ -183,6 +197,66 @@ function spawnGap() {
   gap.isTutorialGap = gameState.level === 1 && gameState.gapSpawnCount === 0;
   gameState.gapSpawnCount += 1;
   gameState.gaps.push(gap);
+}
+
+function createBlocker(lane, spawnId) {
+  return {
+    id: spawnId,
+    lane,
+    depth: 0.02,
+    position: { x: 0, y: 0 },
+    dimensions: { width: 0, height: 0 },
+    movementState: "approaching",
+  };
+}
+
+function spawnBlocker() {
+  if (gameState.level !== 2) {
+    return;
+  }
+
+  const spawnId = gameState.blockerSpawnCount;
+  const lane = BLOCKER_LANE_ORDER[spawnId % BLOCKER_LANE_ORDER.length];
+  const blocker = createBlocker(lane, spawnId);
+  gameState.blockerSpawnCount += 1;
+  gameState.blockers.push(blocker);
+  updateBlockerProjection(blocker);
+}
+
+function updateBlockers(deltaTime) {
+  if (gameState.level !== 2) {
+    return;
+  }
+
+  gameState.blockerSpawnTimer += deltaTime;
+  while (gameState.blockerSpawnTimer >= GAME_CONFIG.blockerSpawnIntervalSeconds) {
+    gameState.blockerSpawnTimer -= GAME_CONFIG.blockerSpawnIntervalSeconds;
+    spawnBlocker();
+  }
+
+  const playerDepth = getPlayerTrackDepth();
+  const blockerRemovalDepth =
+    playerDepth + GAME_CONFIG.blockerPassClearanceDepth;
+
+  for (const blocker of gameState.blockers) {
+    blocker.depth += GAME_CONFIG.blockerSpeedPerSecond * deltaTime;
+    blocker.movementState = blocker.depth > playerDepth ? "passed" : "approaching";
+    updateBlockerProjection(blocker);
+  }
+
+  gameState.blockers = gameState.blockers.filter(
+    (blocker) => blocker.depth <= blockerRemovalDepth,
+  );
+}
+
+function updateBlockerProjection(blocker) {
+  const laneBounds = getLaneBounds(blocker.lane, blocker.depth);
+  const horizon = viewHeight * 0.55;
+
+  blocker.position.x = (laneBounds.left + laneBounds.right) / 2;
+  blocker.position.y = horizon + blocker.depth * (viewHeight - horizon);
+  blocker.dimensions.width = (laneBounds.right - laneBounds.left) * 0.72;
+  blocker.dimensions.height = blocker.dimensions.width * 0.36;
 }
 
 function updateGaps(deltaTime) {
@@ -395,9 +469,12 @@ function startLevel(level, levelMode, introMessage) {
     levelMode,
     roadOffset: 0,
     gaps: [],
+    blockers: [],
     scorePopups: [],
     gapSpawnTimer: 0,
     gapSpawnCount: 0,
+    blockerSpawnTimer: 0,
+    blockerSpawnCount: 0,
     isGameOver: false,
     isTrainingComplete: false,
     distanceMeters: 0,
@@ -436,6 +513,9 @@ function startLevel(level, levelMode, introMessage) {
   tutorialPanel.hidden = false;
   continueButton.hidden = true;
   spawnGap();
+  if (level === 2) {
+    spawnBlocker();
+  }
   canvas.focus();
 }
 
@@ -656,6 +736,7 @@ function drawTrack(horizon) {
   drawCurbs(horizon);
   drawLaneLines(horizon);
   drawGaps(horizon);
+  drawBlockers();
 }
 
 function drawCurbs(horizon) {
@@ -744,6 +825,76 @@ function drawGaps(horizon) {
     context.moveTo(nearBounds.left, nearY);
     context.lineTo(nearBounds.right, nearY);
     context.stroke();
+  }
+}
+
+function drawBlockers() {
+  if (gameState.level !== 2) {
+    return;
+  }
+
+  for (const blocker of gameState.blockers) {
+    const { x, y } = blocker.position;
+    const { width, height } = blocker.dimensions;
+    const left = x - width / 2;
+    const top = y - height;
+    const cornerRadius = Math.max(1, height * 0.12);
+
+    context.save();
+    context.fillStyle = "rgba(8, 15, 19, 0.42)";
+    context.beginPath();
+    context.ellipse(x, y, width * 0.54, height * 0.15, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#522d28";
+    context.beginPath();
+    context.roundRect(left, top, width, height, cornerRadius);
+    context.fill();
+
+    const body = context.createLinearGradient(0, top, 0, y);
+    body.addColorStop(0, "#ffad5c");
+    body.addColorStop(0.55, "#e65e3e");
+    body.addColorStop(1, "#b73835");
+    context.fillStyle = body;
+    context.beginPath();
+    context.roundRect(
+      left + width * 0.04,
+      top + height * 0.08,
+      width * 0.92,
+      height * 0.82,
+      cornerRadius * 0.8,
+    );
+    context.fill();
+
+    context.save();
+    context.beginPath();
+    context.roundRect(
+      left + width * 0.04,
+      top + height * 0.08,
+      width * 0.92,
+      height * 0.82,
+      cornerRadius * 0.8,
+    );
+    context.clip();
+    context.fillStyle = "#ffe08a";
+    const stripeWidth = Math.max(1, width * 0.1);
+    for (let stripeX = left - height; stripeX < left + width; stripeX += stripeWidth * 2) {
+      context.beginPath();
+      context.moveTo(stripeX, y);
+      context.lineTo(stripeX + height * 0.55, top);
+      context.lineTo(stripeX + height * 0.55 + stripeWidth, top);
+      context.lineTo(stripeX + stripeWidth, y);
+      context.closePath();
+      context.fill();
+    }
+    context.restore();
+
+    context.strokeStyle = "rgba(35, 29, 27, 0.92)";
+    context.lineWidth = Math.max(1, width * 0.025);
+    context.beginPath();
+    context.roundRect(left, top, width, height, cornerRadius);
+    context.stroke();
+    context.restore();
   }
 }
 
