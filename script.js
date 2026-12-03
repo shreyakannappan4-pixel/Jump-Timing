@@ -10,11 +10,18 @@ if (!context) {
   throw new Error("A 2D canvas context is not available in this browser.");
 }
 
+const gameStatus = document.querySelector("#game-status");
+
+if (!gameStatus) {
+  throw new Error("The game status element could not be found.");
+}
+
 const gameState = {
   roadOffset: 0,
   gaps: [],
   gapSpawnTimer: 0,
   gapSpawnCount: 0,
+  isGameOver: false,
 };
 
 const GAME_CONFIG = {
@@ -89,6 +96,10 @@ function resizePlayer(previousViewHeight) {
 }
 
 function update(deltaTime) {
+  if (gameState.isGameOver) {
+    return;
+  }
+
   gameState.roadOffset = (gameState.roadOffset + deltaTime * 90) % 30;
 
   updatePlayer(deltaTime);
@@ -100,6 +111,8 @@ function createGap(lane) {
     lane,
     depth: 0.02,
     length: GAME_CONFIG.gapLength,
+    collisionResolved: false,
+    outcome: null,
   };
 }
 
@@ -110,19 +123,80 @@ function spawnGap() {
 }
 
 function updateGaps(deltaTime) {
+  const playerDepth = getPlayerTrackDepth();
+
   for (const gap of gameState.gaps) {
+    const previousCenterDepth = getGapCenterDepth(gap);
     gap.depth += GAME_CONFIG.gapSpeedPerSecond * deltaTime;
+    const currentCenterDepth = getGapCenterDepth(gap);
+
+    if (
+      !gap.collisionResolved &&
+      previousCenterDepth < playerDepth &&
+      currentCenterDepth >= playerDepth
+    ) {
+      resolveGapCrossing(gap, playerDepth);
+    }
+
+    if (gameState.isGameOver) {
+      break;
+    }
   }
 
-  gameState.gapSpawnTimer += deltaTime;
-  while (gameState.gapSpawnTimer >= GAME_CONFIG.gapSpawnIntervalSeconds) {
-    gameState.gapSpawnTimer -= GAME_CONFIG.gapSpawnIntervalSeconds;
-    spawnGap();
+  if (!gameState.isGameOver) {
+    gameState.gapSpawnTimer += deltaTime;
+    while (gameState.gapSpawnTimer >= GAME_CONFIG.gapSpawnIntervalSeconds) {
+      gameState.gapSpawnTimer -= GAME_CONFIG.gapSpawnIntervalSeconds;
+      spawnGap();
+    }
+
+    gameState.gaps = gameState.gaps.filter(
+      (gap) => gap.depth <= GAME_CONFIG.gapRemovalDepth,
+    );
+  }
+}
+
+function getPlayerTrackDepth() {
+  const horizon = viewHeight * 0.55;
+  return (player.position.y - horizon) / (viewHeight - horizon);
+}
+
+function getGapFarDepth(gap, nearDepth = gap.depth) {
+  return Math.max(0, nearDepth - gap.length * (0.45 + nearDepth));
+}
+
+function getGapCenterDepth(gap) {
+  return (gap.depth + getGapFarDepth(gap)) / 2;
+}
+
+function resolveGapCrossing(gap, playerDepth) {
+  if (gap.collisionResolved) {
+    return;
   }
 
-  gameState.gaps = gameState.gaps.filter(
-    (gap) => gap.depth <= GAME_CONFIG.gapRemovalDepth,
-  );
+  gap.collisionResolved = true;
+
+  if (!playerOverlapsGapLane(gap, playerDepth)) {
+    gap.outcome = "avoided";
+    return;
+  }
+
+  if (player.isAirborne) {
+    gap.outcome = "cleared";
+    return;
+  }
+
+  gap.outcome = "failed";
+  failGame();
+}
+
+function failGame() {
+  if (gameState.isGameOver) {
+    return;
+  }
+
+  gameState.isGameOver = true;
+  gameStatus.textContent = "Game over: you fell into a track gap. Refresh to try again.";
 }
 
 function updatePlayer(deltaTime) {
@@ -219,7 +293,7 @@ function handleKeyDown(event) {
   }
 
   event.preventDefault();
-  if (event.repeat) {
+  if (event.repeat || gameState.isGameOver) {
     return;
   }
 
@@ -281,6 +355,14 @@ function getLaneBounds(lane, depth) {
   const left = viewWidth / 2 - halfRoadWidth + lane * laneWidth;
 
   return { left, right: left + laneWidth };
+}
+
+function playerOverlapsGapLane(gap, depth) {
+  const laneBounds = getLaneBounds(gap.lane, depth);
+  const playerLeft = player.position.x - player.dimensions.width / 2;
+  const playerRight = player.position.x + player.dimensions.width / 2;
+
+  return playerRight > laneBounds.left && playerLeft < laneBounds.right;
 }
 
 function drawGroundDetails(horizon) {
@@ -378,7 +460,7 @@ function drawLaneLines(horizon) {
 function drawGaps(horizon) {
   for (const gap of gameState.gaps) {
     const nearDepth = gap.depth;
-    const farDepth = Math.max(0, nearDepth - gap.length * (0.45 + nearDepth));
+    const farDepth = getGapFarDepth(gap, nearDepth);
     const nearY = horizon + nearDepth * (viewHeight - horizon);
     const farY = horizon + farDepth * (viewHeight - horizon);
     const nearBounds = getLaneBounds(gap.lane, nearDepth);
@@ -539,6 +621,39 @@ function render() {
   drawGroundDetails(horizon);
   drawTrack(horizon);
   drawPlayer(player);
+
+  if (gameState.isGameOver) {
+    drawGameOver();
+  }
+}
+
+function drawGameOver() {
+  const panelWidth = Math.min(viewWidth - 32, 420);
+  const panelHeight = 142;
+  const panelX = (viewWidth - panelWidth) / 2;
+  const panelY = (viewHeight - panelHeight) / 2;
+
+  context.save();
+  context.fillStyle = "rgba(5, 12, 17, 0.68)";
+  context.fillRect(0, 0, viewWidth, viewHeight);
+
+  context.fillStyle = "rgba(20, 34, 43, 0.96)";
+  context.beginPath();
+  context.roundRect(panelX, panelY, panelWidth, panelHeight, 16);
+  context.fill();
+
+  context.textAlign = "center";
+  context.fillStyle = "#ffb49d";
+  context.font = `700 ${Math.min(34, viewWidth * 0.09)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText("RACE OVER", viewWidth / 2, panelY + 48);
+
+  context.fillStyle = "#f4f7fb";
+  context.font = `500 ${Math.min(16, viewWidth * 0.045)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText("You fell into a track gap.", viewWidth / 2, panelY + 82);
+  context.fillStyle = "#b7c5d1";
+  context.font = `400 ${Math.min(13, viewWidth * 0.038)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText("Refresh to try again", viewWidth / 2, panelY + 108);
+  context.restore();
 }
 
 function gameLoop(frameTime) {

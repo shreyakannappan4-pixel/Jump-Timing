@@ -67,6 +67,17 @@ h1 {
   height: auto;
 }
 
+.game-status {
+  margin: 16px 0 0;
+  color: #ffb49d;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.game-status:empty {
+  display: none;
+}
+
 .instructions {
   margin-top: 28px;
   color: #b7c5d1;
