@@ -16,9 +16,22 @@ if (!gameStatus) {
   throw new Error("The game status element could not be found.");
 }
 
+const tutorialMessage = document.querySelector("#tutorial-message");
+
+if (!tutorialMessage) {
+  throw new Error("The tutorial message element could not be found.");
+}
+
 const gameState = {
   level: 1,
   levelMode: "training",
+  tutorial: {
+    step: "controls",
+    controlsUsed: false,
+    firstGapPrompted: false,
+    firstGapResolved: false,
+    completed: false,
+  },
   roadOffset: 0,
   gaps: [],
   scorePopups: [],
@@ -35,6 +48,7 @@ const GAME_CONFIG = {
   landingRecoverySeconds: 0.12,
   gapSpeedPerSecond: 0.14,
   gapSpawnIntervalSeconds: 6.25,
+  firstGapPromptLeadSeconds: 1.5,
   gapRemovalDepth: 1.08,
   gapLength: 0.065,
   distanceMetersPerSecond: 15,
@@ -138,8 +152,10 @@ function createGap(lane) {
 
 function spawnGap() {
   const lane = GAP_LANE_ORDER[gameState.gapSpawnCount % GAP_LANE_ORDER.length];
+  const gap = createGap(lane);
+  gap.isTutorialGap = gameState.gapSpawnCount === 0;
   gameState.gapSpawnCount += 1;
-  gameState.gaps.push(createGap(lane));
+  gameState.gaps.push(gap);
 }
 
 function updateGaps(deltaTime) {
@@ -149,6 +165,8 @@ function updateGaps(deltaTime) {
     const previousCenterDepth = getGapCenterDepth(gap);
     gap.depth += GAME_CONFIG.gapSpeedPerSecond * deltaTime;
     const currentCenterDepth = getGapCenterDepth(gap);
+
+    updateFirstGapTutorial(gap, currentCenterDepth, playerDepth);
 
     if (
       !gap.collisionResolved &&
@@ -189,6 +207,27 @@ function getGapCenterDepth(gap) {
   return (gap.depth + getGapFarDepth(gap)) / 2;
 }
 
+function updateFirstGapTutorial(gap, centerDepth, playerDepth) {
+  if (
+    !gap.isTutorialGap ||
+    gameState.tutorial.firstGapPrompted ||
+    gameState.tutorial.firstGapResolved
+  ) {
+    return;
+  }
+
+  const promptDepth =
+    playerDepth - GAME_CONFIG.gapSpeedPerSecond * GAME_CONFIG.firstGapPromptLeadSeconds;
+  if (centerDepth < promptDepth) {
+    return;
+  }
+
+  gameState.tutorial.firstGapPrompted = true;
+  gameState.tutorial.step = "first-gap";
+  tutorialMessage.textContent =
+    "First gap ahead! Press Space or Up arrow just before it reaches your runner.";
+}
+
 function resolveGapCrossing(gap, playerDepth) {
   if (gap.collisionResolved) {
     return;
@@ -198,17 +237,53 @@ function resolveGapCrossing(gap, playerDepth) {
 
   if (!playerOverlapsGapLane(gap, playerDepth)) {
     gap.outcome = "avoided";
+    completeFirstGapTutorial(gap, gap.outcome);
     return;
   }
 
   if (player.isAirborne) {
     gap.outcome = "cleared";
     awardGapBonus(gap);
+    completeFirstGapTutorial(gap, gap.outcome);
     return;
   }
 
   gap.outcome = "failed";
+  completeFirstGapTutorial(gap, gap.outcome);
   failGame();
+}
+
+function completeFirstGapTutorial(gap, outcome) {
+  if (!gap.isTutorialGap || gameState.tutorial.firstGapResolved) {
+    return;
+  }
+
+  gameState.tutorial.firstGapResolved = true;
+  gameState.tutorial.completed = outcome !== "failed";
+  gameState.tutorial.step = gameState.tutorial.completed ? "complete" : "failed";
+
+  if (outcome === "cleared") {
+    tutorialMessage.textContent =
+      "Nice jump! Your first gap is behind you. Keep moving lanes and time jumps just before gaps reach you.";
+  } else if (outcome === "avoided") {
+    tutorialMessage.textContent =
+      "Your first gap passed safely. You can change lanes to avoid gaps, or jump just before one reaches you.";
+  } else {
+    tutorialMessage.textContent =
+      "That gap caught you. Press Space or Up arrow just before a gap reaches you to jump over it. Refresh to try again.";
+  }
+}
+
+function recordTutorialInput() {
+  gameState.tutorial.controlsUsed = true;
+
+  if (gameState.tutorial.step !== "controls") {
+    return;
+  }
+
+  gameState.tutorial.step = "watching-gap";
+  tutorialMessage.textContent =
+    "Good start! Keep moving between lanes. When the first gap gets close, jump just before it reaches you.";
 }
 
 function awardGapBonus(gap) {
@@ -349,6 +424,8 @@ function handleKeyDown(event) {
   if (event.repeat || gameState.isGameOver) {
     return;
   }
+
+  recordTutorialInput();
 
   if (isJumpKey) {
     requestJump();

@@ -12,7 +12,7 @@
 }
 
 body {
-  min-width: 320px;
+  min-width: 280px;
   min-height: 100vh;
   margin: 0;
   background:
@@ -67,6 +67,33 @@ h1 {
   height: auto;
 }
 
+.tutorial-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  background: #162832;
+  text-align: left;
+}
+
+.tutorial-label {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  color: #70e1c0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#tutorial-message {
+  margin: 0;
+  color: #f4f7fb;
+  font-size: clamp(0.9rem, 1.5vw, 1rem);
+  line-height: 1.5;
+}
+
 .game-status {
   margin: 16px 0 0;
   color: #ffb49d;
@@ -101,5 +128,14 @@ h1 {
 
   .game-panel {
     border-radius: 12px;
+  }
+
+  .tutorial-panel {
+    display: block;
+    padding: 12px 14px;
+  }
+
+  .tutorial-label {
+    margin: 0 0 4px;
   }
 }
