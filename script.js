@@ -22,6 +22,27 @@ if (!tutorialMessage) {
   throw new Error("The tutorial message element could not be found.");
 }
 
+const tutorialPanel = document.querySelector("#tutorial-panel");
+const trainingEndPanel = document.querySelector("#training-end-panel");
+const trainingEndTitle = document.querySelector("#training-end-title");
+const trainingEndSummary = document.querySelector("#training-end-summary");
+const replayButton = document.querySelector("#replay-button");
+
+if (
+  !tutorialPanel ||
+  !trainingEndPanel ||
+  !trainingEndTitle ||
+  !trainingEndSummary ||
+  !replayButton
+) {
+  throw new Error("The training completion controls could not be found.");
+}
+
+const INITIAL_TUTORIAL_MESSAGE =
+  "Move lanes with Left/Right arrows or A/D. Jump with Space or Up arrow. Your first gap is coming.";
+const TRAINING_SUMMARY =
+  "Move lanes with Left/Right or A/D. Jump with Space or Up just before a gap reaches you. A successful jump earns +100 points.";
+
 const gameState = {
   level: 1,
   levelMode: "training",
@@ -38,6 +59,7 @@ const gameState = {
   gapSpawnTimer: 0,
   gapSpawnCount: 0,
   isGameOver: false,
+  isTrainingComplete: false,
   distanceMeters: 0,
   jumpBonus: 0,
   score: 0,
@@ -119,7 +141,7 @@ function resizePlayer(previousViewHeight) {
 }
 
 function update(deltaTime) {
-  if (gameState.isGameOver) {
+  if (gameState.isGameOver || gameState.isTrainingComplete) {
     return;
   }
 
@@ -128,7 +150,7 @@ function update(deltaTime) {
   updatePlayer(deltaTime);
   updateGaps(deltaTime);
 
-  if (!gameState.isGameOver) {
+  if (!gameState.isGameOver && !gameState.isTrainingComplete) {
     updateScorePopups(deltaTime);
     gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
     updateScore();
@@ -176,12 +198,12 @@ function updateGaps(deltaTime) {
       resolveGapCrossing(gap, playerDepth);
     }
 
-    if (gameState.isGameOver) {
+    if (gameState.isGameOver || gameState.isTrainingComplete) {
       break;
     }
   }
 
-  if (!gameState.isGameOver) {
+  if (!gameState.isGameOver && !gameState.isTrainingComplete) {
     gameState.gapSpawnTimer += deltaTime;
     while (gameState.gapSpawnTimer >= GAME_CONFIG.gapSpawnIntervalSeconds) {
       gameState.gapSpawnTimer -= GAME_CONFIG.gapSpawnIntervalSeconds;
@@ -270,8 +292,21 @@ function completeFirstGapTutorial(gap, outcome) {
       "Your first gap passed safely. You can change lanes to avoid gaps, or jump just before one reaches you.";
   } else {
     tutorialMessage.textContent =
-      "That gap caught you. Press Space or Up arrow just before a gap reaches you to jump over it. Refresh to try again.";
+      "That gap caught you. Press Space or Up arrow just before it reaches you to jump over it.";
   }
+
+  gameState.isTrainingComplete = gameState.tutorial.completed;
+  showTrainingEndPanel(gameState.tutorial.completed);
+}
+
+function showTrainingEndPanel(completed) {
+  tutorialPanel.hidden = true;
+  trainingEndPanel.hidden = false;
+  trainingEndTitle.textContent = completed ? "Training complete!" : "Run over";
+  trainingEndSummary.textContent = completed
+    ? TRAINING_SUMMARY
+    : "The first gap caught you. Change lanes to avoid a gap, or jump just before it reaches you. Replay to try again.";
+  replayButton.focus();
 }
 
 function recordTutorialInput() {
@@ -324,7 +359,52 @@ function failGame() {
 
   gameState.isGameOver = true;
   gameState.scorePopups = [];
-  gameStatus.textContent = "Game over: you fell into a track gap. Refresh to try again.";
+  gameStatus.textContent =
+    "Game over: you fell into a track gap. Use Replay Level 1 to try again.";
+}
+
+function replayGame() {
+  Object.assign(gameState, {
+    level: 1,
+    levelMode: "training",
+    roadOffset: 0,
+    gaps: [],
+    scorePopups: [],
+    gapSpawnTimer: 0,
+    gapSpawnCount: 0,
+    isGameOver: false,
+    isTrainingComplete: false,
+    distanceMeters: 0,
+    jumpBonus: 0,
+    score: 0,
+  });
+  Object.assign(gameState.tutorial, {
+    step: "controls",
+    controlsUsed: false,
+    firstGapPrompted: false,
+    firstGapResolved: false,
+    completed: false,
+  });
+
+  player.lane = 1;
+  player.movementState = "running";
+  player.isAirborne = false;
+  player.jumpHeight = 0;
+  player.verticalVelocity = 0;
+  player.jumpBufferRemaining = 0;
+  player.landingRecoveryRemaining = 0;
+  player.runTime = 0;
+  player.takeoffSquash = 0;
+  player.landingSquash = 0;
+
+  resizePlayer(viewHeight);
+  previousFrameTime = 0;
+  gameStatus.textContent = "";
+  tutorialMessage.textContent = INITIAL_TUTORIAL_MESSAGE;
+  trainingEndPanel.hidden = true;
+  tutorialPanel.hidden = false;
+  spawnGap();
+  canvas.focus();
 }
 
 function updatePlayer(deltaTime) {
@@ -413,15 +493,21 @@ function requestJump() {
 
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
+  const isReplayButtonActivation =
+    event.target === replayButton && (key === " " || key === "enter");
   const isJumpKey = key === " " || key === "arrowup";
   const isLaneKey = key === "arrowleft" || key === "arrowright" || key === "a" || key === "d";
+
+  if (isReplayButtonActivation) {
+    return;
+  }
 
   if (!isJumpKey && !isLaneKey) {
     return;
   }
 
   event.preventDefault();
-  if (event.repeat || gameState.isGameOver) {
+  if (event.repeat || gameState.isGameOver || gameState.isTrainingComplete) {
     return;
   }
 
@@ -911,7 +997,7 @@ function drawGameOver() {
   context.fillStyle = "#b7c5d1";
   context.font = `400 ${Math.min(compactLayout ? 10 : 13, viewWidth * 0.038)}px "Segoe UI", Arial, sans-serif`;
   context.fillText(
-    "Refresh to try again",
+    "Choose Replay below",
     viewWidth / 2,
     panelY + (compactLayout ? 57 : 108),
   );
@@ -933,4 +1019,5 @@ resizeCanvas();
 spawnGap();
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", handleKeyDown);
+replayButton.addEventListener("click", replayGame);
 window.requestAnimationFrame(gameLoop);

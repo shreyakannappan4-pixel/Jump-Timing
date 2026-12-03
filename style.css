@@ -77,6 +77,56 @@ h1 {
   text-align: left;
 }
 
+.training-end-panel {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  background: #162832;
+  text-align: left;
+}
+
+.training-end-panel[hidden],
+.tutorial-panel[hidden] {
+  display: none;
+}
+
+.training-end-panel h2 {
+  margin: 0;
+  color: #70e1c0;
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+}
+
+#training-end-summary {
+  max-width: 70ch;
+  margin: 0;
+  color: #d3dee6;
+  line-height: 1.6;
+}
+
+#replay-button {
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #70e1c0;
+  color: #10232c;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#replay-button:hover {
+  background: #8bedcf;
+}
+
+#replay-button:focus-visible {
+  outline: 3px solid #f4f7fb;
+  outline-offset: 3px;
+}
+
 .tutorial-label {
   flex: 0 0 auto;
   margin: 2px 0 0;
@@ -133,6 +183,14 @@ h1 {
   .tutorial-panel {
     display: block;
     padding: 12px 14px;
+  }
+
+  .training-end-panel {
+    padding: 14px;
+  }
+
+  #replay-button {
+    width: 100%;
   }
 
   .tutorial-label {
