@@ -20,6 +20,9 @@ const player = {
   dimensions: { width: 0, height: 0 },
   lane: 1,
   movementState: "running",
+  isAirborne: false,
+  jumpHeight: 0,
+  verticalVelocity: 0,
 };
 
 let viewWidth = 0;
@@ -34,6 +37,7 @@ function getLaneCenterX(lane, depth) {
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
   const pixelRatio = window.devicePixelRatio || 1;
+  const previousViewHeight = viewHeight;
 
   if (bounds.width === 0 || bounds.height === 0) {
     return;
@@ -44,10 +48,16 @@ function resizeCanvas() {
   canvas.width = Math.round(viewWidth * pixelRatio);
   canvas.height = Math.round(viewHeight * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  resizePlayer();
+  resizePlayer(previousViewHeight);
 }
 
-function resizePlayer() {
+function resizePlayer(previousViewHeight) {
+  if (previousViewHeight > 0 && player.isAirborne) {
+    const heightScale = viewHeight / previousViewHeight;
+    player.jumpHeight *= heightScale;
+    player.verticalVelocity *= heightScale;
+  }
+
   player.dimensions.height = Math.min(viewHeight * 0.22, viewWidth * 0.12);
   player.dimensions.width = player.dimensions.height * 0.84;
   player.position.y = viewHeight * 0.88;
@@ -62,6 +72,10 @@ function resizePlayer() {
 function update(deltaTime) {
   gameState.roadOffset = (gameState.roadOffset + deltaTime * 90) % 30;
 
+  updatePlayer(deltaTime);
+}
+
+function updatePlayer(deltaTime) {
   const distanceToTarget = player.targetPosition.x - player.position.x;
   if (Math.abs(distanceToTarget) < 0.5) {
     player.position.x = player.targetPosition.x;
@@ -69,6 +83,17 @@ function update(deltaTime) {
   } else {
     player.position.x += distanceToTarget * (1 - Math.exp(-14 * deltaTime));
     player.movementState = "changing-lanes";
+  }
+
+  if (player.isAirborne) {
+    player.jumpHeight += player.verticalVelocity * deltaTime;
+    player.verticalVelocity -= viewHeight * 6 * deltaTime;
+
+    if (player.jumpHeight <= 0) {
+      player.jumpHeight = 0;
+      player.verticalVelocity = 0;
+      player.isAirborne = false;
+    }
   }
 }
 
@@ -85,12 +110,34 @@ function movePlayer(direction) {
   player.movementState = "changing-lanes";
 }
 
+function jumpPlayer() {
+  if (player.isAirborne) {
+    return;
+  }
+
+  player.isAirborne = true;
+  player.verticalVelocity = viewHeight * 1.8;
+}
+
 function handleKeyDown(event) {
+  const key = event.key.toLowerCase();
+  const isJumpKey = key === " " || key === "arrowup";
+  const isLaneKey = key === "arrowleft" || key === "arrowright" || key === "a" || key === "d";
+
+  if (!isJumpKey && !isLaneKey) {
+    return;
+  }
+
+  event.preventDefault();
   if (event.repeat) {
     return;
   }
 
-  const key = event.key.toLowerCase();
+  if (isJumpKey) {
+    jumpPlayer();
+    return;
+  }
+
   let direction = 0;
 
   if (key === "arrowleft" || key === "a") {
@@ -101,7 +148,6 @@ function handleKeyDown(event) {
     return;
   }
 
-  event.preventDefault();
   movePlayer(direction);
 }
 
@@ -233,6 +279,7 @@ function drawLaneLines(horizon) {
 function drawPlayer(currentPlayer) {
   const scaleX = currentPlayer.dimensions.width / 84;
   const scaleY = currentPlayer.dimensions.height / 100;
+  const jumpProgress = Math.min(currentPlayer.jumpHeight / (viewHeight * 0.27), 1);
 
   context.save();
   context.translate(currentPlayer.position.x, currentPlayer.position.y);
@@ -240,10 +287,18 @@ function drawPlayer(currentPlayer) {
   context.lineCap = "round";
   context.lineJoin = "round";
 
-  context.fillStyle = "rgba(12, 24, 28, 0.35)";
+  context.fillStyle = `rgba(12, 24, 28, ${0.35 - jumpProgress * 0.18})`;
   context.beginPath();
-  context.ellipse(0, 3, 26, 7, 0, 0, Math.PI * 2);
+  context.ellipse(0, 3, 26 * (1 - jumpProgress * 0.22), 7 * (1 - jumpProgress * 0.4), 0, 0, Math.PI * 2);
   context.fill();
+
+  context.restore();
+
+  context.save();
+  context.translate(currentPlayer.position.x, currentPlayer.position.y - currentPlayer.jumpHeight);
+  context.scale(scaleX, scaleY);
+  context.lineCap = "round";
+  context.lineJoin = "round";
 
   context.strokeStyle = "#183146";
   context.lineWidth = 9;
