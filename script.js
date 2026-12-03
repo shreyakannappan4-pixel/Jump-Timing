@@ -12,12 +12,21 @@ if (!context) {
 
 const gameState = {
   roadOffset: 0,
+  gaps: [],
+  gapSpawnTimer: 0,
+  gapSpawnCount: 0,
 };
 
 const GAME_CONFIG = {
   jumpBufferSeconds: 0.16,
   landingRecoverySeconds: 0.12,
+  gapSpeedPerSecond: 0.24,
+  gapSpawnIntervalSeconds: 2.25,
+  gapRemovalDepth: 1.08,
+  gapLength: 0.065,
 };
+
+const GAP_LANE_ORDER = [1, 0, 2];
 
 const player = {
   position: { x: 0, y: 0 },
@@ -83,6 +92,37 @@ function update(deltaTime) {
   gameState.roadOffset = (gameState.roadOffset + deltaTime * 90) % 30;
 
   updatePlayer(deltaTime);
+  updateGaps(deltaTime);
+}
+
+function createGap(lane) {
+  return {
+    lane,
+    depth: 0.02,
+    length: GAME_CONFIG.gapLength,
+  };
+}
+
+function spawnGap() {
+  const lane = GAP_LANE_ORDER[gameState.gapSpawnCount % GAP_LANE_ORDER.length];
+  gameState.gapSpawnCount += 1;
+  gameState.gaps.push(createGap(lane));
+}
+
+function updateGaps(deltaTime) {
+  for (const gap of gameState.gaps) {
+    gap.depth += GAME_CONFIG.gapSpeedPerSecond * deltaTime;
+  }
+
+  gameState.gapSpawnTimer += deltaTime;
+  while (gameState.gapSpawnTimer >= GAME_CONFIG.gapSpawnIntervalSeconds) {
+    gameState.gapSpawnTimer -= GAME_CONFIG.gapSpawnIntervalSeconds;
+    spawnGap();
+  }
+
+  gameState.gaps = gameState.gaps.filter(
+    (gap) => gap.depth <= GAME_CONFIG.gapRemovalDepth,
+  );
 }
 
 function updatePlayer(deltaTime) {
@@ -235,6 +275,14 @@ function getRoadEdge(side, depth, horizon) {
   return viewWidth / 2 + side * halfWidth;
 }
 
+function getLaneBounds(lane, depth) {
+  const halfRoadWidth = viewWidth * (0.12 + depth * 0.35);
+  const laneWidth = (halfRoadWidth * 2) / 3;
+  const left = viewWidth / 2 - halfRoadWidth + lane * laneWidth;
+
+  return { left, right: left + laneWidth };
+}
+
 function drawGroundDetails(horizon) {
   context.fillStyle = "rgba(205, 226, 164, 0.62)";
 
@@ -276,6 +324,7 @@ function drawTrack(horizon) {
 
   drawCurbs(horizon);
   drawLaneLines(horizon);
+  drawGaps(horizon);
 }
 
 function drawCurbs(horizon) {
@@ -324,6 +373,47 @@ function drawLaneLines(horizon) {
 
   context.setLineDash([]);
   context.lineDashOffset = 0;
+}
+
+function drawGaps(horizon) {
+  for (const gap of gameState.gaps) {
+    const nearDepth = gap.depth;
+    const farDepth = Math.max(0, nearDepth - gap.length * (0.45 + nearDepth));
+    const nearY = horizon + nearDepth * (viewHeight - horizon);
+    const farY = horizon + farDepth * (viewHeight - horizon);
+    const nearBounds = getLaneBounds(gap.lane, nearDepth);
+    const farBounds = getLaneBounds(gap.lane, farDepth);
+
+    const gapFill = context.createLinearGradient(0, farY, 0, nearY);
+    gapFill.addColorStop(0, "#111820");
+    gapFill.addColorStop(0.55, "#080d12");
+    gapFill.addColorStop(1, "#171b1e");
+
+    context.fillStyle = gapFill;
+    context.beginPath();
+    context.moveTo(farBounds.left, farY);
+    context.lineTo(farBounds.right, farY);
+    context.lineTo(nearBounds.right, nearY);
+    context.lineTo(nearBounds.left, nearY);
+    context.closePath();
+    context.fill();
+
+    context.lineWidth = Math.max(1, gap.depth * 2);
+    context.strokeStyle = "rgba(8, 12, 16, 0.95)";
+    context.stroke();
+
+    context.strokeStyle = "rgba(230, 198, 139, 0.85)";
+    context.beginPath();
+    context.moveTo(farBounds.left, farY);
+    context.lineTo(farBounds.right, farY);
+    context.stroke();
+
+    context.strokeStyle = "rgba(125, 137, 139, 0.6)";
+    context.beginPath();
+    context.moveTo(nearBounds.left, nearY);
+    context.lineTo(nearBounds.right, nearY);
+    context.stroke();
+  }
 }
 
 function drawPlayer(currentPlayer) {
@@ -463,6 +553,7 @@ function gameLoop(frameTime) {
 }
 
 resizeCanvas();
+spawnGap();
 window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", handleKeyDown);
 window.requestAnimationFrame(gameLoop);
