@@ -29,6 +29,7 @@ const trainingEndTitle = document.querySelector("#training-end-title");
 const trainingEndSummary = document.querySelector("#training-end-summary");
 const replayButton = document.querySelector("#replay-button");
 const continueButton = document.querySelector("#continue-button");
+const touchControls = document.querySelector("#touch-controls");
 
 if (
   !tutorialPanel ||
@@ -36,7 +37,8 @@ if (
   !trainingEndTitle ||
   !trainingEndSummary ||
   !replayButton ||
-  !continueButton
+  !continueButton ||
+  !touchControls
 ) {
   throw new Error("The training completion controls could not be found.");
 }
@@ -465,6 +467,7 @@ function completeFirstGapTutorial(gap, outcome) {
 
 function showTrainingEndPanel(completed, failureSummary) {
   tutorialPanel.hidden = true;
+  touchControls.hidden = true;
   trainingEndPanel.hidden = false;
   trainingEndTitle.textContent = completed ? "Training complete!" : "Run over";
   trainingEndSummary.textContent = completed
@@ -544,6 +547,7 @@ function winLevel2() {
   gameState.isVictory = true;
   gameState.scorePopups = [];
   tutorialPanel.hidden = true;
+  touchControls.hidden = true;
   trainingEndPanel.hidden = false;
   trainingEndTitle.textContent = "Challenge Complete!";
   trainingEndSummary.textContent =
@@ -622,6 +626,7 @@ function startLevel(level, levelMode, introMessage) {
     "aria-label",
     level === 1 ? "Level 1 training tutorial" : "Level 2 challenge introduction",
   );
+  touchControls.hidden = false;
   trainingEndPanel.hidden = true;
   tutorialPanel.hidden = false;
   replayButton.textContent = level === 2 ? "Replay Level 2" : "Replay Level 1";
@@ -719,13 +724,15 @@ function requestJump() {
 
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
+  const isTouchControlTarget =
+    event.target instanceof Element && touchControls.contains(event.target);
   const isReplayButtonActivation =
     (event.target === replayButton || event.target === continueButton) &&
     (key === " " || key === "enter");
   const isJumpKey = key === " " || key === "arrowup";
   const isLaneKey = key === "arrowleft" || key === "arrowright" || key === "a" || key === "d";
 
-  if (isReplayButtonActivation) {
+  if (isReplayButtonActivation || (isTouchControlTarget && key === " ")) {
     return;
   }
 
@@ -761,6 +768,38 @@ function handleKeyDown(event) {
   }
 
   movePlayer(direction);
+}
+
+function activateTouchControl(control) {
+  if (gameState.isGameOver || gameState.isVictory || gameState.isTrainingComplete) {
+    return;
+  }
+
+  recordTutorialInput();
+  if (control === "left") {
+    movePlayer(-1);
+  } else if (control === "right") {
+    movePlayer(1);
+  } else if (control === "jump") {
+    requestJump();
+  }
+}
+
+function handleTouchControlPointerDown(event) {
+  if (event.button !== 0) {
+    return;
+  }
+
+  event.preventDefault();
+  activateTouchControl(event.currentTarget.dataset.control);
+}
+
+function handleTouchControlClick(event) {
+  if (event.detail !== 0) {
+    return;
+  }
+
+  activateTouchControl(event.currentTarget.dataset.control);
 }
 
 function drawSkyAndGround(horizon) {
@@ -1379,4 +1418,8 @@ window.addEventListener("resize", resizeCanvas);
 window.addEventListener("keydown", handleKeyDown);
 replayButton.addEventListener("click", replayGame);
 continueButton.addEventListener("click", continueToLevel2);
+for (const button of touchControls.querySelectorAll(".touch-control-button")) {
+  button.addEventListener("pointerdown", handleTouchControlPointerDown);
+  button.addEventListener("click", handleTouchControlClick);
+}
 window.requestAnimationFrame(gameLoop);
