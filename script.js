@@ -19,6 +19,7 @@ if (!gameStatus) {
 const gameState = {
   roadOffset: 0,
   gaps: [],
+  scorePopups: [],
   gapSpawnTimer: 0,
   gapSpawnCount: 0,
   isGameOver: false,
@@ -36,6 +37,7 @@ const GAME_CONFIG = {
   gapLength: 0.065,
   distanceMetersPerSecond: 15,
   successfulGapJumpBonus: 100,
+  scorePopupSeconds: 0.9,
 };
 
 const GAP_LANE_ORDER = [1, 0, 2];
@@ -111,6 +113,7 @@ function update(deltaTime) {
   updateGaps(deltaTime);
 
   if (!gameState.isGameOver) {
+    updateScorePopups(deltaTime);
     gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
     updateScore();
   }
@@ -126,6 +129,7 @@ function createGap(lane) {
     depth: 0.02,
     length: GAME_CONFIG.gapLength,
     collisionResolved: false,
+    bonusAwarded: false,
     outcome: null,
   };
 }
@@ -197,13 +201,43 @@ function resolveGapCrossing(gap, playerDepth) {
 
   if (player.isAirborne) {
     gap.outcome = "cleared";
-    gameState.jumpBonus += GAME_CONFIG.successfulGapJumpBonus;
-    updateScore();
+    awardGapBonus(gap);
     return;
   }
 
   gap.outcome = "failed";
   failGame();
+}
+
+function awardGapBonus(gap) {
+  if (gap.bonusAwarded) {
+    return;
+  }
+
+  gap.bonusAwarded = true;
+  gameState.jumpBonus += GAME_CONFIG.successfulGapJumpBonus;
+  updateScore();
+
+  gameState.scorePopups.push({
+    value: GAME_CONFIG.successfulGapJumpBonus,
+    xRatio: player.position.x / viewWidth,
+    yRatio: Math.max(
+      (player.position.y - player.jumpHeight - player.dimensions.height * 0.9) /
+        viewHeight,
+      0.6,
+    ),
+    remaining: GAME_CONFIG.scorePopupSeconds,
+  });
+}
+
+function updateScorePopups(deltaTime) {
+  for (const popup of gameState.scorePopups) {
+    popup.remaining -= deltaTime;
+  }
+
+  gameState.scorePopups = gameState.scorePopups.filter(
+    (popup) => popup.remaining > 0,
+  );
 }
 
 function failGame() {
@@ -212,6 +246,7 @@ function failGame() {
   }
 
   gameState.isGameOver = true;
+  gameState.scorePopups = [];
   gameStatus.textContent = "Game over: you fell into a track gap. Refresh to try again.";
 }
 
@@ -637,6 +672,7 @@ function render() {
   drawGroundDetails(horizon);
   drawTrack(horizon);
   drawPlayer(player);
+  drawScorePopups();
 
   if (gameState.isGameOver) {
     drawGameOver();
@@ -672,7 +708,33 @@ function drawHud() {
   );
 }
 
+function drawScorePopups() {
+  for (const popup of gameState.scorePopups) {
+    const progress = 1 - popup.remaining / GAME_CONFIG.scorePopupSeconds;
+    const alpha = Math.min(1, popup.remaining / 0.25);
+    const x = popup.xRatio * viewWidth;
+    const y = (popup.yRatio - progress * 0.06) * viewHeight;
+    const fontSize = Math.min(24, Math.max(15, viewWidth * 0.06));
+    const text = `+${popup.value}`;
+
+    context.save();
+    context.textAlign = "center";
+    context.font = `800 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+    context.lineWidth = 3;
+    context.strokeStyle = `rgba(7, 18, 23, ${alpha * 0.85})`;
+    context.shadowColor = `rgba(0, 0, 0, ${alpha * 0.55})`;
+    context.shadowBlur = 7;
+    context.strokeText(text, x, y);
+    context.fillStyle = `rgba(112, 225, 192, ${alpha})`;
+    context.fillText(text, x, y);
+    context.restore();
+  }
+}
+
 function drawHudCard(x, y, width, height, label, value, detail) {
+  const padding = Math.min(12, width * 0.08);
+  const textWidth = width - padding * 2;
+
   context.save();
   context.fillStyle = "rgba(12, 25, 34, 0.84)";
   context.beginPath();
@@ -685,17 +747,28 @@ function drawHudCard(x, y, width, height, label, value, detail) {
 
   context.textAlign = "left";
   context.fillStyle = "#b7c5d1";
-  context.font = `700 ${Math.min(11, width * 0.085)}px "Segoe UI", Arial, sans-serif`;
-  context.fillText(label, x + 12, y + 18);
+  setFittedFont(label, 700, Math.min(11, width * 0.09), textWidth);
+  context.fillText(label, x + padding, y + 18);
 
   context.fillStyle = "#f4f7fb";
-  context.font = `700 ${Math.min(22, width * 0.17)}px "Segoe UI", Arial, sans-serif`;
-  context.fillText(value, x + 12, y + 43);
+  setFittedFont(value, 700, Math.min(22, width * 0.17), textWidth);
+  context.fillText(value, x + padding, y + 43);
 
   context.fillStyle = "#70e1c0";
-  context.font = `600 ${Math.min(10, width * 0.075)}px "Segoe UI", Arial, sans-serif`;
-  context.fillText(detail, x + 12, y + 62);
+  setFittedFont(detail, 600, Math.min(10, width * 0.08), textWidth);
+  context.fillText(detail, x + padding, y + 62);
   context.restore();
+}
+
+function setFittedFont(text, weight, preferredSize, maxWidth) {
+  const fontFamily = '"Segoe UI", Arial, sans-serif';
+  context.font = `${weight} ${preferredSize}px ${fontFamily}`;
+  const textWidth = context.measureText(text).width;
+  const fontSize = textWidth > maxWidth
+    ? Math.max(8, preferredSize * maxWidth / textWidth)
+    : preferredSize;
+
+  context.font = `${weight} ${fontSize}px ${fontFamily}`;
 }
 
 function drawGameOver() {
