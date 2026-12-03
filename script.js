@@ -68,6 +68,7 @@ const gameState = {
   blockerSpawnCount: 0,
   level2TimeRemaining: 0,
   isGameOver: false,
+  isVictory: false,
   gameOverReason: "",
   isTrainingComplete: false,
   distanceMeters: 0,
@@ -166,7 +167,7 @@ function resizePlayer(previousViewHeight) {
 }
 
 function update(deltaTime) {
-  if (gameState.isGameOver || gameState.isTrainingComplete) {
+  if (gameState.isGameOver || gameState.isVictory || gameState.isTrainingComplete) {
     return;
   }
 
@@ -190,7 +191,7 @@ function update(deltaTime) {
 }
 
 function updateLevelTimer(deltaTime) {
-  if (gameState.level !== 2 || gameState.isGameOver) {
+  if (gameState.level !== 2 || gameState.isGameOver || gameState.isVictory) {
     return;
   }
 
@@ -198,6 +199,9 @@ function updateLevelTimer(deltaTime) {
     0,
     gameState.level2TimeRemaining - deltaTime,
   );
+  if (gameState.level2TimeRemaining === 0) {
+    winLevel2();
+  }
 }
 
 function updateScore() {
@@ -468,6 +472,7 @@ function showTrainingEndPanel(completed, failureSummary) {
     : failureSummary ||
       "The gap caught you. Change lanes to avoid it, or jump just before it reaches you. Replay Level 1 to try again.";
   continueButton.hidden = !completed || gameState.level !== 1;
+  replayButton.textContent = gameState.level === 2 ? "Replay Level 2" : "Replay Level 1";
   replayButton.focus();
 }
 
@@ -515,22 +520,47 @@ function updateScorePopups(deltaTime) {
 }
 
 function failGame(reason = "You fell into a track gap.") {
-  if (gameState.isGameOver) {
+  if (gameState.isGameOver || gameState.isVictory) {
     return;
   }
 
   gameState.isGameOver = true;
   gameState.gameOverReason = reason;
   gameState.scorePopups = [];
+  const replayLabel = gameState.level === 2 ? "Replay Level 2" : "Replay Level 1";
   gameStatus.textContent =
-    `Game over: ${reason} Use Replay Level 1 to try again.`;
+    `Game over: ${reason} Use ${replayLabel} to try again.`;
   showTrainingEndPanel(
     false,
-    `${reason} Replay Level 1 to try again.`,
+    `${reason} ${replayLabel} to try again.`,
   );
 }
 
+function winLevel2() {
+  if (gameState.level !== 2 || gameState.isGameOver || gameState.isVictory) {
+    return;
+  }
+
+  gameState.isVictory = true;
+  gameState.scorePopups = [];
+  tutorialPanel.hidden = true;
+  trainingEndPanel.hidden = false;
+  trainingEndTitle.textContent = "Challenge Complete!";
+  trainingEndSummary.textContent =
+    `Final score: ${gameState.score}. Distance: ${Math.floor(gameState.distanceMeters)} m.`;
+  continueButton.hidden = true;
+  replayButton.textContent = "Replay Level 2";
+  gameStatus.textContent =
+    `Challenge complete! Final score ${gameState.score}, distance ${Math.floor(gameState.distanceMeters)} meters.`;
+  replayButton.focus();
+}
+
 function replayGame() {
+  if (gameState.level === 2) {
+    startLevel(2, "challenge", LEVEL2_INTRO_MESSAGE);
+    return;
+  }
+
   gameState.gameOverReason = "";
   startLevel(1, "training", INITIAL_TUTORIAL_MESSAGE);
 }
@@ -557,6 +587,7 @@ function startLevel(level, levelMode, introMessage) {
     blockerSpawnCount: 0,
     level2TimeRemaining: level === 2 ? LEVEL2_CONFIG.countdownSeconds : 0,
     isGameOver: false,
+    isVictory: false,
     gameOverReason: "",
     isTrainingComplete: false,
     distanceMeters: 0,
@@ -593,6 +624,7 @@ function startLevel(level, levelMode, introMessage) {
   );
   trainingEndPanel.hidden = true;
   tutorialPanel.hidden = false;
+  replayButton.textContent = level === 2 ? "Replay Level 2" : "Replay Level 1";
   continueButton.hidden = true;
   spawnGap();
   if (level === 2) {
@@ -702,7 +734,12 @@ function handleKeyDown(event) {
   }
 
   event.preventDefault();
-  if (event.repeat || gameState.isGameOver || gameState.isTrainingComplete) {
+  if (
+    event.repeat ||
+    gameState.isGameOver ||
+    gameState.isVictory ||
+    gameState.isTrainingComplete
+  ) {
     return;
   }
 
