@@ -14,6 +14,13 @@ const gameState = {
   roadOffset: 0,
 };
 
+const player = {
+  position: { x: 0, y: 0 },
+  dimensions: { width: 0, height: 0 },
+  lane: 1,
+  movementState: "running",
+};
+
 let viewWidth = 0;
 let viewHeight = 0;
 let previousFrameTime = 0;
@@ -31,6 +38,18 @@ function resizeCanvas() {
   canvas.width = Math.round(viewWidth * pixelRatio);
   canvas.height = Math.round(viewHeight * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  resizePlayer();
+}
+
+function resizePlayer() {
+  player.dimensions.height = Math.min(viewHeight * 0.22, viewWidth * 0.12);
+  player.dimensions.width = player.dimensions.height * 0.84;
+  player.position.y = viewHeight * 0.88;
+
+  const horizon = viewHeight * 0.55;
+  const depth = (player.position.y - horizon) / (viewHeight - horizon);
+  const roadHalfWidth = viewWidth * (0.12 + depth * 0.35);
+  player.position.x = viewWidth / 2 + (player.lane - 1) * (roadHalfWidth * 2 / 3);
 }
 
 function update(deltaTime) {
@@ -162,62 +181,84 @@ function drawLaneLines(horizon) {
   context.lineDashOffset = 0;
 }
 
-function drawRunner() {
-  const unit = Math.min(viewWidth, viewHeight) * 0.055;
-  const centerX = viewWidth / 2;
-  const feetY = viewHeight * 0.88;
+function drawPlayer(currentPlayer) {
+  const scaleX = currentPlayer.dimensions.width / 84;
+  const scaleY = currentPlayer.dimensions.height / 100;
 
-  context.fillStyle = "rgba(12, 24, 28, 0.35)";
-  context.beginPath();
-  context.ellipse(centerX, feetY + unit * 0.08, unit * 0.82, unit * 0.2, 0, 0, Math.PI * 2);
-  context.fill();
-
+  context.save();
+  context.translate(currentPlayer.position.x, currentPlayer.position.y);
+  context.scale(scaleX, scaleY);
   context.lineCap = "round";
   context.lineJoin = "round";
 
-  context.strokeStyle = "#172b3b";
-  context.lineWidth = unit * 0.24;
+  context.fillStyle = "rgba(12, 24, 28, 0.35)";
   context.beginPath();
-  context.moveTo(centerX - unit * 0.12, feetY - unit * 0.88);
-  context.lineTo(centerX - unit * 0.42, feetY - unit * 0.12);
-  context.lineTo(centerX - unit * 0.76, feetY - unit * 0.04);
-  context.moveTo(centerX + unit * 0.12, feetY - unit * 0.88);
-  context.lineTo(centerX + unit * 0.43, feetY - unit * 0.12);
-  context.lineTo(centerX + unit * 0.73, feetY - unit * 0.04);
+  context.ellipse(0, 3, 26, 7, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#183146";
+  context.lineWidth = 9;
+  context.beginPath();
+  context.moveTo(-7, -31);
+  context.lineTo(-21, -13);
+  context.lineTo(-30, -5);
+  context.moveTo(7, -31);
+  context.lineTo(19, -13);
+  context.lineTo(28, -5);
   context.stroke();
 
-  context.fillStyle = "#e9f2e8";
+  context.fillStyle = "#f3f0e3";
   context.beginPath();
-  context.ellipse(centerX - unit * 0.76, feetY - unit * 0.02, unit * 0.23, unit * 0.11, -0.12, 0, Math.PI * 2);
-  context.ellipse(centerX + unit * 0.73, feetY - unit * 0.02, unit * 0.23, unit * 0.11, 0.12, 0, Math.PI * 2);
+  context.ellipse(-31, -4, 12, 5, -0.12, 0, Math.PI * 2);
+  context.ellipse(29, -4, 12, 5, 0.12, 0, Math.PI * 2);
   context.fill();
 
-  context.fillStyle = "#f08c62";
+  context.strokeStyle = "#f2b77f";
+  context.lineWidth = 7;
   context.beginPath();
-  context.roundRect(centerX - unit * 0.4, feetY - unit * 2.15, unit * 0.8, unit * 1.25, unit * 0.25);
-  context.fill();
-
-  context.strokeStyle = "#f3bb84";
-  context.lineWidth = unit * 0.19;
-  context.beginPath();
-  context.moveTo(centerX - unit * 0.3, feetY - unit * 1.86);
-  context.lineTo(centerX - unit * 0.68, feetY - unit * 1.28);
-  context.moveTo(centerX + unit * 0.3, feetY - unit * 1.86);
-  context.lineTo(centerX + unit * 0.58, feetY - unit * 1.42);
+  context.moveTo(-10, -57);
+  context.lineTo(-23, -44);
+  context.lineTo(-17, -34);
+  context.moveTo(10, -57);
+  context.lineTo(22, -46);
+  context.lineTo(17, -37);
   context.stroke();
 
-  context.fillStyle = "#f3c9a0";
+  const shirt = context.createLinearGradient(-18, -62, 18, -31);
+  shirt.addColorStop(0, "#57cdb0");
+  shirt.addColorStop(1, "#238f83");
+  context.fillStyle = shirt;
   context.beginPath();
-  context.arc(centerX, feetY - unit * 2.5, unit * 0.36, 0, Math.PI * 2);
+  context.roundRect(-16, -62, 32, 34, 9);
   context.fill();
 
-  context.fillStyle = "#57c4aa";
+  context.fillStyle = "#f3bb84";
   context.beginPath();
-  context.arc(centerX, feetY - unit * 2.57, unit * 0.38, Math.PI, Math.PI * 2);
-  context.lineTo(centerX + unit * 0.36, feetY - unit * 2.42);
-  context.lineTo(centerX - unit * 0.36, feetY - unit * 2.42);
+  context.arc(0, -77, 12, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#173347";
+  context.beginPath();
+  context.arc(0, -80, 12, Math.PI, Math.PI * 2);
+  context.lineTo(12, -75);
+  context.lineTo(-12, -75);
   context.closePath();
   context.fill();
+
+  context.fillStyle = "#f6f1dc";
+  context.fillRect(-10, -76, 20, 3);
+
+  context.fillStyle = "#16334a";
+  context.beginPath();
+  context.roundRect(-13, -31, 26, 13, 4);
+  context.fill();
+
+  context.fillStyle = "#f6c991";
+  context.beginPath();
+  context.arc(4, -78, 1.5, 0, Math.PI * 2);
+  context.fill();
+
+  context.restore();
 }
 
 function render() {
@@ -227,7 +268,7 @@ function render() {
   drawSkyAndGround(horizon);
   drawGroundDetails(horizon);
   drawTrack(horizon);
-  drawRunner();
+  drawPlayer(player);
 }
 
 function gameLoop(frameTime) {
