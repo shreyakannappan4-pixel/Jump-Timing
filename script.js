@@ -23,6 +23,9 @@ const player = {
   isAirborne: false,
   jumpHeight: 0,
   verticalVelocity: 0,
+  runTime: 0,
+  takeoffSquash: 0,
+  landingSquash: 0,
 };
 
 let viewWidth = 0;
@@ -76,6 +79,13 @@ function update(deltaTime) {
 }
 
 function updatePlayer(deltaTime) {
+  player.takeoffSquash = Math.max(0, player.takeoffSquash - deltaTime / 0.14);
+  player.landingSquash = Math.max(0, player.landingSquash - deltaTime / 0.18);
+
+  if (!player.isAirborne) {
+    player.runTime += deltaTime;
+  }
+
   const distanceToTarget = player.targetPosition.x - player.position.x;
   if (Math.abs(distanceToTarget) < 0.5) {
     player.position.x = player.targetPosition.x;
@@ -85,14 +95,25 @@ function updatePlayer(deltaTime) {
     player.movementState = "changing-lanes";
   }
 
-  if (player.isAirborne) {
-    player.jumpHeight += player.verticalVelocity * deltaTime;
-    player.verticalVelocity -= viewHeight * 6 * deltaTime;
+  if (player.isAirborne && deltaTime > 0) {
+    const gravity = viewHeight * 6;
+    const nextJumpHeight =
+      player.jumpHeight +
+      player.verticalVelocity * deltaTime -
+      0.5 * gravity * deltaTime * deltaTime;
 
-    if (player.jumpHeight <= 0) {
+    if (nextJumpHeight <= 0) {
+      const timeToGround =
+        (player.verticalVelocity +
+          Math.sqrt(player.verticalVelocity ** 2 + 2 * gravity * player.jumpHeight)) /
+        gravity;
       player.jumpHeight = 0;
       player.verticalVelocity = 0;
       player.isAirborne = false;
+      player.landingSquash = Math.max(0, 1 - (deltaTime - timeToGround) / 0.18);
+    } else {
+      player.jumpHeight = nextJumpHeight;
+      player.verticalVelocity -= gravity * deltaTime;
     }
   }
 }
@@ -117,6 +138,7 @@ function jumpPlayer() {
 
   player.isAirborne = true;
   player.verticalVelocity = viewHeight * 1.8;
+  player.takeoffSquash = 1;
 }
 
 function handleKeyDown(event) {
@@ -277,9 +299,35 @@ function drawLaneLines(horizon) {
 }
 
 function drawPlayer(currentPlayer) {
-  const scaleX = currentPlayer.dimensions.width / 84;
-  const scaleY = currentPlayer.dimensions.height / 100;
   const jumpProgress = Math.min(currentPlayer.jumpHeight / (viewHeight * 0.27), 1);
+  const squash = Math.max(currentPlayer.takeoffSquash, currentPlayer.landingSquash);
+  const scaleX =
+    (currentPlayer.dimensions.width / 84) * (1 + squash * 0.08 - jumpProgress * 0.03);
+  const scaleY =
+    (currentPlayer.dimensions.height / 100) * (1 - squash * 0.13 + jumpProgress * 0.08);
+  const runCycle = Math.sin(currentPlayer.runTime * 13);
+  const leftLeg = currentPlayer.isAirborne
+    ? { kneeX: -19, kneeY: -18, footX: -13, footY: -12 }
+    : {
+        kneeX: -20 - runCycle * 4,
+        kneeY: -14 - Math.max(0, runCycle) * 3,
+        footX: -29 - runCycle * 8,
+        footY: -5 - Math.max(0, runCycle) * 6,
+      };
+  const rightLeg = currentPlayer.isAirborne
+    ? { kneeX: 20, kneeY: -17, footX: 28, footY: -24 }
+    : {
+        kneeX: 20 + runCycle * 4,
+        kneeY: -14 - Math.max(0, -runCycle) * 3,
+        footX: 29 + runCycle * 8,
+        footY: -5 - Math.max(0, -runCycle) * 6,
+      };
+  const leftArm = currentPlayer.isAirborne
+    ? { elbowX: -24, elbowY: -70, handX: -29, handY: -78 }
+    : { elbowX: -22 - runCycle * 4, elbowY: -45, handX: -17 - runCycle * 6, handY: -34 };
+  const rightArm = currentPlayer.isAirborne
+    ? { elbowX: 24, elbowY: -70, handX: 29, handY: -78 }
+    : { elbowX: 22 + runCycle * 4, elbowY: -46, handX: 17 + runCycle * 6, handY: -37 };
 
   context.save();
   context.translate(currentPlayer.position.x, currentPlayer.position.y);
@@ -304,28 +352,28 @@ function drawPlayer(currentPlayer) {
   context.lineWidth = 9;
   context.beginPath();
   context.moveTo(-7, -31);
-  context.lineTo(-21, -13);
-  context.lineTo(-30, -5);
+  context.lineTo(leftLeg.kneeX, leftLeg.kneeY);
+  context.lineTo(leftLeg.footX, leftLeg.footY);
   context.moveTo(7, -31);
-  context.lineTo(19, -13);
-  context.lineTo(28, -5);
+  context.lineTo(rightLeg.kneeX, rightLeg.kneeY);
+  context.lineTo(rightLeg.footX, rightLeg.footY);
   context.stroke();
 
   context.fillStyle = "#f3f0e3";
   context.beginPath();
-  context.ellipse(-31, -4, 12, 5, -0.12, 0, Math.PI * 2);
-  context.ellipse(29, -4, 12, 5, 0.12, 0, Math.PI * 2);
+  context.ellipse(leftLeg.footX - 1, leftLeg.footY + 1, 12, 5, -0.12, 0, Math.PI * 2);
+  context.ellipse(rightLeg.footX + 1, rightLeg.footY + 1, 12, 5, 0.12, 0, Math.PI * 2);
   context.fill();
 
   context.strokeStyle = "#f2b77f";
   context.lineWidth = 7;
   context.beginPath();
   context.moveTo(-10, -57);
-  context.lineTo(-23, -44);
-  context.lineTo(-17, -34);
+  context.lineTo(leftArm.elbowX, leftArm.elbowY);
+  context.lineTo(leftArm.handX, leftArm.handY);
   context.moveTo(10, -57);
-  context.lineTo(22, -46);
-  context.lineTo(17, -37);
+  context.lineTo(rightArm.elbowX, rightArm.elbowY);
+  context.lineTo(rightArm.handX, rightArm.handY);
   context.stroke();
 
   const shirt = context.createLinearGradient(-18, -62, 18, -31);
