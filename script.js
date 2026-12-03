@@ -67,6 +67,7 @@ const gameState = {
   blockerSpawnTimer: 0,
   blockerSpawnCount: 0,
   isGameOver: false,
+  gameOverReason: "",
   isTrainingComplete: false,
   distanceMeters: 0,
   jumpBonus: 0,
@@ -170,9 +171,11 @@ function update(deltaTime) {
       updateBlockers(deltaTime);
     }
 
-    updateScorePopups(deltaTime);
-    gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
-    updateScore();
+    if (!gameState.isGameOver && !gameState.isTrainingComplete) {
+      updateScorePopups(deltaTime);
+      gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
+      updateScore();
+    }
   }
 }
 
@@ -207,6 +210,8 @@ function createBlocker(lane, spawnId) {
     position: { x: 0, y: 0 },
     dimensions: { width: 0, height: 0 },
     movementState: "approaching",
+    collisionResolved: false,
+    outcome: null,
   };
 }
 
@@ -228,20 +233,35 @@ function updateBlockers(deltaTime) {
     return;
   }
 
-  gameState.blockerSpawnTimer += deltaTime;
-  while (gameState.blockerSpawnTimer >= GAME_CONFIG.blockerSpawnIntervalSeconds) {
-    gameState.blockerSpawnTimer -= GAME_CONFIG.blockerSpawnIntervalSeconds;
-    spawnBlocker();
-  }
-
   const playerDepth = getPlayerTrackDepth();
   const blockerRemovalDepth =
     playerDepth + GAME_CONFIG.blockerPassClearanceDepth;
 
   for (const blocker of gameState.blockers) {
+    const previousDepth = blocker.depth;
     blocker.depth += GAME_CONFIG.blockerSpeedPerSecond * deltaTime;
+    if (
+      !blocker.collisionResolved &&
+      previousDepth < playerDepth &&
+      blocker.depth >= playerDepth
+    ) {
+      resolveBlockerCrossing(blocker, playerDepth);
+    }
+
     blocker.movementState = blocker.depth > playerDepth ? "passed" : "approaching";
     updateBlockerProjection(blocker);
+
+    if (gameState.isGameOver) {
+      break;
+    }
+  }
+
+  if (!gameState.isGameOver) {
+    gameState.blockerSpawnTimer += deltaTime;
+    while (gameState.blockerSpawnTimer >= GAME_CONFIG.blockerSpawnIntervalSeconds) {
+      gameState.blockerSpawnTimer -= GAME_CONFIG.blockerSpawnIntervalSeconds;
+      spawnBlocker();
+    }
   }
 
   gameState.blockers = gameState.blockers.filter(
@@ -257,6 +277,25 @@ function updateBlockerProjection(blocker) {
   blocker.position.y = horizon + blocker.depth * (viewHeight - horizon);
   blocker.dimensions.width = (laneBounds.right - laneBounds.left) * 0.72;
   blocker.dimensions.height = blocker.dimensions.width * 0.36;
+}
+
+function resolveBlockerCrossing(blocker, playerDepth) {
+  if (
+    gameState.level !== 2 ||
+    gameState.isGameOver ||
+    blocker.collisionResolved
+  ) {
+    return;
+  }
+
+  blocker.collisionResolved = true;
+  if (playerOverlapsLane(blocker.lane, playerDepth)) {
+    blocker.outcome = "hit";
+    failGame("You hit a moving blocker.");
+    return;
+  }
+
+  blocker.outcome = "avoided";
 }
 
 function updateGaps(deltaTime) {
@@ -385,13 +424,14 @@ function completeFirstGapTutorial(gap, outcome) {
   }
 }
 
-function showTrainingEndPanel(completed) {
+function showTrainingEndPanel(completed, failureSummary) {
   tutorialPanel.hidden = true;
   trainingEndPanel.hidden = false;
   trainingEndTitle.textContent = completed ? "Training complete!" : "Run over";
   trainingEndSummary.textContent = completed
     ? TRAINING_SUMMARY
-    : "The gap caught you. Change lanes to avoid it, or jump just before it reaches you. Replay Level 1 to try again.";
+    : failureSummary ||
+      "The gap caught you. Change lanes to avoid it, or jump just before it reaches you. Replay Level 1 to try again.";
   continueButton.hidden = !completed || gameState.level !== 1;
   replayButton.focus();
 }
@@ -439,19 +479,24 @@ function updateScorePopups(deltaTime) {
   );
 }
 
-function failGame() {
+function failGame(reason = "You fell into a track gap.") {
   if (gameState.isGameOver) {
     return;
   }
 
   gameState.isGameOver = true;
+  gameState.gameOverReason = reason;
   gameState.scorePopups = [];
   gameStatus.textContent =
-    "Game over: you fell into a track gap. Use Replay Level 1 to try again.";
-  showTrainingEndPanel(false);
+    `Game over: ${reason} Use Replay Level 1 to try again.`;
+  showTrainingEndPanel(
+    false,
+    `${reason} Replay Level 1 to try again.`,
+  );
 }
 
 function replayGame() {
+  gameState.gameOverReason = "";
   startLevel(1, "training", INITIAL_TUTORIAL_MESSAGE);
 }
 
@@ -476,6 +521,7 @@ function startLevel(level, levelMode, introMessage) {
     blockerSpawnTimer: 0,
     blockerSpawnCount: 0,
     isGameOver: false,
+    gameOverReason: "",
     isTrainingComplete: false,
     distanceMeters: 0,
     jumpBonus: 0,
@@ -687,7 +733,11 @@ function getLaneBounds(lane, depth) {
 }
 
 function playerOverlapsGapLane(gap, depth) {
-  const laneBounds = getLaneBounds(gap.lane, depth);
+  return playerOverlapsLane(gap.lane, depth);
+}
+
+function playerOverlapsLane(lane, depth) {
+  const laneBounds = getLaneBounds(lane, depth);
   const playerLeft = player.position.x - player.dimensions.width / 2;
   const playerRight = player.position.x + player.dimensions.width / 2;
 
@@ -1174,7 +1224,7 @@ function drawGameOver() {
   context.fillStyle = "#f4f7fb";
   context.font = `500 ${Math.min(compactLayout ? 12 : 16, viewWidth * 0.045)}px "Segoe UI", Arial, sans-serif`;
   context.fillText(
-    "You fell into a track gap.",
+    gameState.gameOverReason || "You fell into a track gap.",
     viewWidth / 2,
     panelY + (compactLayout ? 40 : 82),
   );
