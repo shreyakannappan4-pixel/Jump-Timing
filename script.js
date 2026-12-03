@@ -17,6 +17,8 @@ if (!gameStatus) {
 }
 
 const gameState = {
+  level: 1,
+  levelMode: "training",
   roadOffset: 0,
   gaps: [],
   scorePopups: [],
@@ -31,8 +33,8 @@ const gameState = {
 const GAME_CONFIG = {
   jumpBufferSeconds: 0.16,
   landingRecoverySeconds: 0.12,
-  gapSpeedPerSecond: 0.24,
-  gapSpawnIntervalSeconds: 2.25,
+  gapSpeedPerSecond: 0.14,
+  gapSpawnIntervalSeconds: 6.25,
   gapRemovalDepth: 1.08,
   gapLength: 0.065,
   distanceMetersPerSecond: 15,
@@ -706,6 +708,34 @@ function drawHud() {
     gameState.score.toString().padStart(4, "0"),
     `GAP BONUS +${gameState.jumpBonus}`,
   );
+  drawLevelIndicator();
+}
+
+function drawLevelIndicator() {
+  const compactLayout = viewWidth < 480;
+  const text = `LEVEL ${gameState.level} - ${gameState.levelMode.toUpperCase()}`;
+  const fontSize = compactLayout ? 10 : 11;
+
+  context.save();
+  context.font = `700 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+  const badgeWidth = context.measureText(text).width + 22;
+  const badgeHeight = 26;
+  const badgeX = (viewWidth - badgeWidth) / 2;
+  const badgeY = compactLayout ? 92 : 12;
+
+  context.fillStyle = "rgba(12, 25, 34, 0.84)";
+  context.beginPath();
+  context.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 12);
+  context.fill();
+  context.strokeStyle = "rgba(234, 244, 238, 0.18)";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#70e1c0";
+  context.fillText(text, viewWidth / 2, badgeY + badgeHeight / 2);
+  context.restore();
 }
 
 function drawScorePopups() {
