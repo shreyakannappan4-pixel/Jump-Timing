@@ -46,7 +46,7 @@ const INITIAL_TUTORIAL_MESSAGE =
 const TRAINING_SUMMARY =
   "Move lanes with Left/Right or A/D. Jump with Space or Up just before a gap reaches you. A successful jump earns +100 points.";
 const LEVEL2_INTRO_MESSAGE =
-  "Level 2 - Challenge: Welcome! Use Left/Right or A/D to move lanes, and Space or Up Arrow to jump just before a gap reaches you. Gap speed and spacing are unchanged.";
+  "Level 2 - Challenge: Move with Left/Right or A/D. Jump with Space or Up Arrow just before a gap, and change lanes when a blocker warning flashes.";
 
 const gameState = {
   level: 1,
@@ -82,12 +82,19 @@ const GAME_CONFIG = {
   firstGapPromptLeadSeconds: 1.5,
   gapRemovalDepth: 1.08,
   gapLength: 0.065,
-  blockerSpeedPerSecond: 0.14,
-  blockerSpawnIntervalSeconds: 4.25,
-  blockerPassClearanceDepth: 0.16,
   distanceMetersPerSecond: 15,
   successfulGapJumpBonus: 100,
   scorePopupSeconds: 0.9,
+};
+
+const LEVEL2_CONFIG = {
+  gapSpeedPerSecond: 0.15,
+  gapSpawnIntervalSeconds: 7,
+  blockerSpeedPerSecond: 0.16,
+  blockerSpawnIntervalSeconds: 6.5,
+  blockerPassClearanceDepth: 0.16,
+  blockerWarningLeadSeconds: 1.75,
+  firstBlockerDepth: 0.15,
 };
 
 const GAP_LANE_ORDER = [1, 0, 2];
@@ -206,12 +213,13 @@ function createBlocker(lane, spawnId) {
   return {
     id: spawnId,
     lane,
-    depth: 0.02,
+    depth: spawnId === 0 ? LEVEL2_CONFIG.firstBlockerDepth : 0.02,
     position: { x: 0, y: 0 },
     dimensions: { width: 0, height: 0 },
     movementState: "approaching",
     collisionResolved: false,
     outcome: null,
+    warningActive: false,
   };
 }
 
@@ -233,13 +241,14 @@ function updateBlockers(deltaTime) {
     return;
   }
 
+  const blockerSpeed = LEVEL2_CONFIG.blockerSpeedPerSecond;
   const playerDepth = getPlayerTrackDepth();
   const blockerRemovalDepth =
-    playerDepth + GAME_CONFIG.blockerPassClearanceDepth;
+    playerDepth + LEVEL2_CONFIG.blockerPassClearanceDepth;
 
   for (const blocker of gameState.blockers) {
     const previousDepth = blocker.depth;
-    blocker.depth += GAME_CONFIG.blockerSpeedPerSecond * deltaTime;
+    blocker.depth += blockerSpeed * deltaTime;
     if (
       !blocker.collisionResolved &&
       previousDepth < playerDepth &&
@@ -249,6 +258,12 @@ function updateBlockers(deltaTime) {
     }
 
     blocker.movementState = blocker.depth > playerDepth ? "passed" : "approaching";
+    const distanceToPlayer = playerDepth - blocker.depth;
+    blocker.warningActive =
+      !blocker.collisionResolved &&
+      blocker.movementState === "approaching" &&
+      distanceToPlayer > 0 &&
+      distanceToPlayer <= blockerSpeed * LEVEL2_CONFIG.blockerWarningLeadSeconds;
     updateBlockerProjection(blocker);
 
     if (gameState.isGameOver) {
@@ -258,8 +273,8 @@ function updateBlockers(deltaTime) {
 
   if (!gameState.isGameOver) {
     gameState.blockerSpawnTimer += deltaTime;
-    while (gameState.blockerSpawnTimer >= GAME_CONFIG.blockerSpawnIntervalSeconds) {
-      gameState.blockerSpawnTimer -= GAME_CONFIG.blockerSpawnIntervalSeconds;
+    while (gameState.blockerSpawnTimer >= LEVEL2_CONFIG.blockerSpawnIntervalSeconds) {
+      gameState.blockerSpawnTimer -= LEVEL2_CONFIG.blockerSpawnIntervalSeconds;
       spawnBlocker();
     }
   }
@@ -300,10 +315,16 @@ function resolveBlockerCrossing(blocker, playerDepth) {
 
 function updateGaps(deltaTime) {
   const playerDepth = getPlayerTrackDepth();
+  const gapSpeed = gameState.level === 2
+    ? LEVEL2_CONFIG.gapSpeedPerSecond
+    : GAME_CONFIG.gapSpeedPerSecond;
+  const gapSpawnInterval = gameState.level === 2
+    ? LEVEL2_CONFIG.gapSpawnIntervalSeconds
+    : GAME_CONFIG.gapSpawnIntervalSeconds;
 
   for (const gap of gameState.gaps) {
     const previousCenterDepth = getGapCenterDepth(gap);
-    gap.depth += GAME_CONFIG.gapSpeedPerSecond * deltaTime;
+    gap.depth += gapSpeed * deltaTime;
     const currentCenterDepth = getGapCenterDepth(gap);
 
     updateFirstGapTutorial(gap, currentCenterDepth, playerDepth);
@@ -323,8 +344,8 @@ function updateGaps(deltaTime) {
 
   if (!gameState.isGameOver && !gameState.isTrainingComplete) {
     gameState.gapSpawnTimer += deltaTime;
-    while (gameState.gapSpawnTimer >= GAME_CONFIG.gapSpawnIntervalSeconds) {
-      gameState.gapSpawnTimer -= GAME_CONFIG.gapSpawnIntervalSeconds;
+    while (gameState.gapSpawnTimer >= gapSpawnInterval) {
+      gameState.gapSpawnTimer -= gapSpawnInterval;
       spawnGap();
     }
 
@@ -944,8 +965,50 @@ function drawBlockers() {
     context.beginPath();
     context.roundRect(left, top, width, height, cornerRadius);
     context.stroke();
+    if (blocker.warningActive) {
+      drawBlockerWarning(blocker);
+    }
     context.restore();
   }
+}
+
+function drawBlockerWarning(blocker) {
+  const { x, y } = blocker.position;
+  const { width, height } = blocker.dimensions;
+  const markerSize = Math.max(14, Math.min(22, width * 0.34));
+  const direction = blocker.lane === 2 ? -1 : 1;
+  const markerX = x + direction * (width / 2 + markerSize * 0.35);
+  const markerY = Math.min(
+    y + height * 0.55,
+    viewHeight - markerSize * 0.58 - 2,
+  );
+  const pulse = 0.82 + Math.sin(gameState.roadOffset * 0.1) * 0.18;
+
+  context.save();
+  context.globalAlpha = pulse;
+  context.shadowColor = "rgba(255, 93, 54, 0.8)";
+  context.shadowBlur = markerSize * 0.3;
+  context.fillStyle = "#e84836";
+  context.strokeStyle = "#fff0bc";
+  context.lineWidth = Math.max(1, markerSize * 0.08);
+  context.beginPath();
+  context.roundRect(
+    markerX - markerSize / 2,
+    markerY - markerSize / 2,
+    markerSize,
+    markerSize,
+    markerSize * 0.28,
+  );
+  context.fill();
+  context.stroke();
+
+  context.shadowBlur = 0;
+  context.fillStyle = "#fff7e2";
+  context.font = `800 ${Math.max(9, markerSize * 0.68)}px "Segoe UI", Arial, sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("!", markerX, markerY);
+  context.restore();
 }
 
 function drawPlayer(currentPlayer) {
