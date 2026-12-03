@@ -22,6 +22,9 @@ const gameState = {
   gapSpawnTimer: 0,
   gapSpawnCount: 0,
   isGameOver: false,
+  distanceMeters: 0,
+  jumpBonus: 0,
+  score: 0,
 };
 
 const GAME_CONFIG = {
@@ -31,6 +34,8 @@ const GAME_CONFIG = {
   gapSpawnIntervalSeconds: 2.25,
   gapRemovalDepth: 1.08,
   gapLength: 0.065,
+  distanceMetersPerSecond: 15,
+  successfulGapJumpBonus: 100,
 };
 
 const GAP_LANE_ORDER = [1, 0, 2];
@@ -104,6 +109,15 @@ function update(deltaTime) {
 
   updatePlayer(deltaTime);
   updateGaps(deltaTime);
+
+  if (!gameState.isGameOver) {
+    gameState.distanceMeters += deltaTime * GAME_CONFIG.distanceMetersPerSecond;
+    updateScore();
+  }
+}
+
+function updateScore() {
+  gameState.score = Math.floor(gameState.distanceMeters) + gameState.jumpBonus;
 }
 
 function createGap(lane) {
@@ -183,6 +197,8 @@ function resolveGapCrossing(gap, playerDepth) {
 
   if (player.isAirborne) {
     gap.outcome = "cleared";
+    gameState.jumpBonus += GAME_CONFIG.successfulGapJumpBonus;
+    updateScore();
     return;
   }
 
@@ -625,13 +641,71 @@ function render() {
   if (gameState.isGameOver) {
     drawGameOver();
   }
+
+  drawHud();
+}
+
+function drawHud() {
+  const margin = Math.min(16, viewWidth * 0.04);
+  const cardGap = 8;
+  const cardWidth = Math.min(210, (viewWidth - margin * 2 - cardGap) / 2);
+  const cardHeight = 72;
+  const cardY = 12;
+
+  drawHudCard(
+    margin,
+    cardY,
+    cardWidth,
+    cardHeight,
+    "DISTANCE",
+    `${Math.floor(gameState.distanceMeters).toString().padStart(3, "0")} m`,
+    "SURVIVED",
+  );
+  drawHudCard(
+    viewWidth - margin - cardWidth,
+    cardY,
+    cardWidth,
+    cardHeight,
+    "SCORE",
+    gameState.score.toString().padStart(4, "0"),
+    `GAP BONUS +${gameState.jumpBonus}`,
+  );
+}
+
+function drawHudCard(x, y, width, height, label, value, detail) {
+  context.save();
+  context.fillStyle = "rgba(12, 25, 34, 0.84)";
+  context.beginPath();
+  context.roundRect(x, y, width, height, 12);
+  context.fill();
+
+  context.strokeStyle = "rgba(234, 244, 238, 0.18)";
+  context.lineWidth = 1;
+  context.stroke();
+
+  context.textAlign = "left";
+  context.fillStyle = "#b7c5d1";
+  context.font = `700 ${Math.min(11, width * 0.085)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText(label, x + 12, y + 18);
+
+  context.fillStyle = "#f4f7fb";
+  context.font = `700 ${Math.min(22, width * 0.17)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText(value, x + 12, y + 43);
+
+  context.fillStyle = "#70e1c0";
+  context.font = `600 ${Math.min(10, width * 0.075)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText(detail, x + 12, y + 62);
+  context.restore();
 }
 
 function drawGameOver() {
   const panelWidth = Math.min(viewWidth - 32, 420);
-  const panelHeight = 142;
+  const compactLayout = viewHeight < 260;
+  const panelHeight = compactLayout ? Math.min(68, viewHeight * 0.42) : 142;
   const panelX = (viewWidth - panelWidth) / 2;
-  const panelY = (viewHeight - panelHeight) / 2;
+  const panelY = compactLayout
+    ? viewHeight - panelHeight - 8
+    : (viewHeight - panelHeight) / 2;
 
   context.save();
   context.fillStyle = "rgba(5, 12, 17, 0.68)";
@@ -644,15 +718,23 @@ function drawGameOver() {
 
   context.textAlign = "center";
   context.fillStyle = "#ffb49d";
-  context.font = `700 ${Math.min(34, viewWidth * 0.09)}px "Segoe UI", Arial, sans-serif`;
-  context.fillText("RACE OVER", viewWidth / 2, panelY + 48);
+  context.font = `700 ${Math.min(compactLayout ? 20 : 34, viewWidth * 0.09)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText("RACE OVER", viewWidth / 2, panelY + (compactLayout ? 20 : 48));
 
   context.fillStyle = "#f4f7fb";
-  context.font = `500 ${Math.min(16, viewWidth * 0.045)}px "Segoe UI", Arial, sans-serif`;
-  context.fillText("You fell into a track gap.", viewWidth / 2, panelY + 82);
+  context.font = `500 ${Math.min(compactLayout ? 12 : 16, viewWidth * 0.045)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText(
+    "You fell into a track gap.",
+    viewWidth / 2,
+    panelY + (compactLayout ? 40 : 82),
+  );
   context.fillStyle = "#b7c5d1";
-  context.font = `400 ${Math.min(13, viewWidth * 0.038)}px "Segoe UI", Arial, sans-serif`;
-  context.fillText("Refresh to try again", viewWidth / 2, panelY + 108);
+  context.font = `400 ${Math.min(compactLayout ? 10 : 13, viewWidth * 0.038)}px "Segoe UI", Arial, sans-serif`;
+  context.fillText(
+    "Refresh to try again",
+    viewWidth / 2,
+    panelY + (compactLayout ? 57 : 108),
+  );
   context.restore();
 }
 
