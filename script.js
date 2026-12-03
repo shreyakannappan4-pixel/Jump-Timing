@@ -14,6 +14,11 @@ const gameState = {
   roadOffset: 0,
 };
 
+const GAME_CONFIG = {
+  jumpBufferSeconds: 0.16,
+  landingRecoverySeconds: 0.12,
+};
+
 const player = {
   position: { x: 0, y: 0 },
   targetPosition: { x: 0, y: 0 },
@@ -23,6 +28,8 @@ const player = {
   isAirborne: false,
   jumpHeight: 0,
   verticalVelocity: 0,
+  jumpBufferRemaining: 0,
+  landingRecoveryRemaining: 0,
   runTime: 0,
   takeoffSquash: 0,
   landingSquash: 0,
@@ -82,6 +89,14 @@ function updatePlayer(deltaTime) {
   player.takeoffSquash = Math.max(0, player.takeoffSquash - deltaTime / 0.14);
   player.landingSquash = Math.max(0, player.landingSquash - deltaTime / 0.18);
 
+  if (player.isAirborne) {
+    player.jumpBufferRemaining = Math.max(0, player.jumpBufferRemaining - deltaTime);
+  }
+  player.landingRecoveryRemaining = Math.max(
+    0,
+    player.landingRecoveryRemaining - deltaTime,
+  );
+
   if (!player.isAirborne) {
     player.runTime += deltaTime;
   }
@@ -110,12 +125,15 @@ function updatePlayer(deltaTime) {
       player.jumpHeight = 0;
       player.verticalVelocity = 0;
       player.isAirborne = false;
+      player.landingRecoveryRemaining = GAME_CONFIG.landingRecoverySeconds;
       player.landingSquash = Math.max(0, 1 - (deltaTime - timeToGround) / 0.18);
     } else {
       player.jumpHeight = nextJumpHeight;
       player.verticalVelocity -= gravity * deltaTime;
     }
   }
+
+  startJumpFromBuffer();
 }
 
 function movePlayer(direction) {
@@ -131,14 +149,24 @@ function movePlayer(direction) {
   player.movementState = "changing-lanes";
 }
 
-function jumpPlayer() {
-  if (player.isAirborne) {
+function startJumpFromBuffer() {
+  if (
+    player.isAirborne ||
+    player.landingRecoveryRemaining > 0 ||
+    player.jumpBufferRemaining <= 0
+  ) {
     return;
   }
 
+  player.jumpBufferRemaining = 0;
   player.isAirborne = true;
   player.verticalVelocity = viewHeight * 1.8;
   player.takeoffSquash = 1;
+}
+
+function requestJump() {
+  player.jumpBufferRemaining = GAME_CONFIG.jumpBufferSeconds;
+  startJumpFromBuffer();
 }
 
 function handleKeyDown(event) {
@@ -156,7 +184,7 @@ function handleKeyDown(event) {
   }
 
   if (isJumpKey) {
-    jumpPlayer();
+    requestJump();
     return;
   }
 
